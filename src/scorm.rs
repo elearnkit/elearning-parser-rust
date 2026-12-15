@@ -27,6 +27,7 @@ fn manifest(reader: &mut Reader, root: &Node, legacy: bool) -> Result<V, Failure
             m["base"] = j!(root.a("base"))
         }
     } else {
+        // Java binds literal prefix-named attributes here, excluding xmlns declarations.
         for k in ["adlcp", "adlnav", "adlseq", "imsss", "schemaLocation"] {
             if let Some(s) = root.attrs.get(k) {
                 m[format!(
@@ -161,6 +162,12 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
     let defaults =
         j!({"tracked":true,"completionSetByContent":false,"objectiveSetByContent":false});
     let collection = arr(&m["sequencingCollection"]["sequencingList"]);
+    let mut definitions = BTreeMap::new();
+    for def in collection {
+        if present(&def["id"]) {
+            definitions.entry(strv(&def["id"])).or_insert(def);
+        }
+    }
     let mut seqs: Vec<_> = collection.iter().collect();
     if !collection.is_empty() {
         flags.extend([
@@ -245,9 +252,8 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
             .get("deliveryControls")
             .filter(|x| present(x))
             .or_else(|| {
-                collection
-                    .iter()
-                    .find(|x| present(&x["id"]) && x["id"] == seq["idRef"])
+                definitions
+                    .get(strv(&seq["idRef"]))
                     .map(|x| &x["deliveryControls"])
                     .filter(|x| present(x))
             })
@@ -389,8 +395,10 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
     }
     validate_scores(&root)?;
     let mut m = manifest(&mut Reader::new(files), &root, legacy)?;
-    normalize(&mut root);
-    let loc = root.val("metadata/location");
+    if !legacy {
+        normalize(&mut root);
+    }
+    let loc = strv(&m["metadata"]["location"]);
     let ext = files
         .get(loc)
         .filter(|_| loc.to_lowercase().ends_with(".xml"))
@@ -411,11 +419,11 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
         .map(|n| n.all("organization"))
         .unwrap_or_default();
     let default = root.child("organizations").map_or("", |n| n.a("default"));
-    let org = orgs
+    let selected_index = orgs
         .iter()
-        .find(|o| !default.is_empty() && o.a("identifier") == default)
-        .or_else(|| orgs.first())
-        .copied();
+        .position(|o| !default.is_empty() && o.a("identifier") == default)
+        .unwrap_or(0);
+    let org = orgs.get(selected_index).copied();
     if !legacy && !default.is_empty() && org.is_some_and(|o| o.a("identifier").is_empty()) {
         return Err(bad());
     }
@@ -447,10 +455,7 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
     let count = rs.iter().filter(|r| sco(r)).count();
     let lvl = level(&root, count);
     let list = &m["organizations"]["organizationList"];
-    let selected = arr(list)
-        .iter()
-        .find(|o| o["identifier"] == m["organizations"]["default"])
-        .unwrap_or(&list[0]);
+    let selected = arr(list).get(selected_index).ok_or_else(bad)?;
     let data = selected["items"].clone();
     let items = walk(&data, "items");
     let mut f = if legacy {
@@ -568,7 +573,11 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
         s["edition"] = j!(format!("SCORM_2004_{ed}_EDITION"))
     }
     s["version"] = j!(root.attrs.get("version"));
-    s["durationSeconds"] = j!(lom.map_or(0., |n| seconds(n.val("technical/duration/duration"))));
+    let duration = lom.map_or(0., |n| seconds(n.val("technical/duration/duration")));
+    if !duration.is_finite() || duration < 0. {
+        return Err(bad());
+    }
+    s["durationSeconds"] = j!(duration);
     s["xapiEnabled"] = j!(marker(files));
     s["multipleLaunchableUnits"] = j!(if legacy { count > 1 } else { refs > 1 });
     let issues = scorm_issues(&root, &orgs, &rs, prefix, default);

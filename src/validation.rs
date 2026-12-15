@@ -39,6 +39,7 @@ pub fn fatal(Failure(kind, file, code): Failure, base: &str) -> Report {
                 }
             )
         } else if code.starts_with("AICC_") {
+            // Protocol 4 preserves Java’s diagnostic verbatim, including the legacy section name.
             location = ".crs file";
             format!(
                 "AICC module has empty or missing {field} in course file (expected in [Course_Data] section)"

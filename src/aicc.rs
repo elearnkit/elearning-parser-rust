@@ -33,6 +33,9 @@ fn table(s: &str, blank: &str) -> Result<Vec<V>, Failure> {
                 if bytes.peek() == Some(&34) {
                     bytes.next();
                 } else {
+                    if bytes.peek().is_some_and(|v| !matches!(*v, 44 | 10 | 13)) {
+                        return Err(bad());
+                    }
                     quoted = false
                 }
             }
@@ -339,6 +342,10 @@ pub fn parse(files: &Files, name: &str) -> Parsed {
         .iter()
         .map(|v| project(v, "System_ID Developer_ID Title Description"))
         .collect();
+    let descriptor_index: BTreeMap<_, _> = descriptors
+        .iter()
+        .map(|v| (strv(&v["System_ID"]), v))
+        .collect();
     let mut children = obj();
     let mut structures = vec![];
     let mut attrs = obj();
@@ -429,10 +436,9 @@ pub fn parse(files: &Files, name: &str) -> Parsed {
         if !present(&u["Mastery_Score"]) && present(&behavior["mastery_score"]) {
             u["Mastery_Score"] = behavior["mastery_score"].clone()
         }
-        u["Descriptor"] = descriptors
-            .iter()
-            .rev()
-            .find(|v| v["System_ID"] == k)
+        u["Descriptor"] = descriptor_index
+            .get(k)
+            .copied()
             .cloned()
             .unwrap_or_default();
         u["Prerequisites"] = model["rawExpression"].clone();

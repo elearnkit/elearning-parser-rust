@@ -26,7 +26,8 @@ Install with `cargo install elearning-parser --locked` or download the
 [Linux x86-64 archive](https://github.com/elearnkit/elearning-parser-rust/releases/latest).
 Run `elearning-parser course.zip` or `elearning-parser --summary ./course`.
 The CLI emits JSON and exits with status 1 for validation or parse failure.
-Filesystem and usage errors go to stderr. The batch conformance adapter uses one response per request.
+Filesystem and usage errors go to stderr. The batch adapter emits one response per valid request, including parse failures.
+Filesystem errors, malformed requests and unsupported protocols terminate the batch.
 
 ## Browser
 

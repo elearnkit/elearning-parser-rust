@@ -57,6 +57,7 @@ pub fn xml(s: &str) -> Option<Node> {
         if name == "objectives" && uri.contains("/adlseq") {
             name = "adlObjectives".into()
         }
+        // Java omits foreign cmi5 children, including arbitrary course extensions.
         if ns.is_some_and(|v| v != uri) {
             name.insert(0, '!')
         }
@@ -71,7 +72,11 @@ pub fn xml(s: &str) -> Option<Node> {
                 .filter(|a| ns.is_none() || a.namespace().is_none() || a.namespace() == ns)
                 .map(|a| (a.name().to_owned(), a.value().to_owned()))
                 .collect(),
-            text: n.text().unwrap_or("").to_owned(),
+            text: n
+                .children()
+                .filter(|c| c.is_text())
+                .filter_map(|c| c.text())
+                .collect(),
             kids: n
                 .children()
                 .filter(|x| x.is_element())

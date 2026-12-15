@@ -76,3 +76,40 @@ fn cli_exit_status() {
     }
     std::fs::remove_file(file).unwrap()
 }
+
+#[test]
+fn split_title_and_padded_default_match_java() {
+    let xml=MANIFEST.replace("<organizations>","<organizations default=\"b\"><organization identifier=\"first\"><title>First<!-- split --> course</title><item identifier=\"i\" identifierref=\"r\"><masteryscore>77</masteryscore></item></organization>").replace("identifier=\"o\"","identifier=\" b \"");
+    let r = parse_package(&Files::from([("imsmanifest.xml".into(), xml)]));
+    assert_eq!(r.summary["title"], "First course");
+    assert_eq!(r.summary["errors"][0], "SCORM12_INVALID_DEFAULT_ORG");
+    assert_eq!(
+        r.full["metadata"]["masteryScores"]["i"].as_f64(),
+        Some(77.0)
+    );
+}
+#[test]
+fn invalid_duration_and_padded_external_reference() {
+    let course = |extra: &str| {
+        parse_package(&Files::from([("imsmanifest.xml".into(),MANIFEST.replace("</metadata>",&format!("{extra}</metadata>"))),("lom.xml".into(),"<lom><general><description><string>External</string></description></general></lom>".into())]))
+    };
+    assert_eq!(
+        course("<lom><technical><duration><duration>-1:00</duration></duration></technical></lom>")
+            .full["error"],
+        "PARSE"
+    );
+    let r = course("<location> lom.xml </location>");
+    assert!(r.summary["description"].is_null());
+    assert!(r.full["metadata"]["manifest"]["metadata"]["lom"].is_null());
+}
+#[test]
+fn csv_rejects_junk_after_closing_quote() {
+    let r = parse_zip(&zip(&[
+        ("c.crs", "[course]\ncourse_title=Navigation\ncourse_id=c"),
+        ("c.au", "system_id,file_name\nu,index.html"),
+        ("c.des", "system_id\nu"),
+        ("c.cst", "block,member\nROOT,u"),
+        ("c.pre", "source,target\nu,\"v\"x"),
+    ]));
+    assert_eq!(r.full["error"], "PARSE");
+}

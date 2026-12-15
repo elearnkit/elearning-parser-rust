@@ -11,6 +11,16 @@ jobs:
     needs: verify
     environment: crates-io
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -22,9 +32,6 @@ jobs:
           name: distributions
           path: target/dist
       - run: cd target/dist && sha256sum -c SHA256SUMS
-      - run: cargo publish --locked
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
       - name: Attach CLI, C libraries and browser bindings
         env:
           GH_TOKEN: ${{ github.token }}
