@@ -1,0 +1,25 @@
+[package]
+name = "elearning-parser"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+description = "Parse and validate SCORM, AICC, cmi5 and xAPI course packages"
+repository = "https://github.com/elearnkit/elearning-parser-rust"
+homepage = "https://elearnkit.dev"
+keywords = ["elearning","scorm","cmi5","aicc","xapi"]
+categories = ["parser-implementations","command-line-utilities","wasm"]
+include = ["src/**", "include/**", "LICENSE", "NOTICE", "README.md", "Cargo.lock", "tests/parser.rs"]
+[lib]
+crate-type = ["rlib","cdylib","staticlib"]
+[dependencies]
+serde_json = { version="1", features=["arbitrary_precision"] }
+roxmltree = "0.21"
+zip = { version="6", default-features=false, features=["deflate-flate2-zlib-rs"] }
+regex = "1"
+csv = "1"
+percent-encoding = "2"
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+[profile.release]
+lto = "thin"

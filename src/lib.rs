@@ -1,0 +1,188 @@
+#![recursion_limit = "512"]
+//! Parse course packages without executing course content.
+use serde_json::{Value as V, json as j};
+use std::collections::{BTreeMap, BTreeSet};
+mod activities;
+mod aicc;
+mod input;
+mod interfaces;
+mod scorm;
+mod validation;
+mod xml;
+#[cfg(not(target_arch = "wasm32"))]
+pub use input::parse_path;
+pub use input::parse_zip;
+use validation::*;
+use xml::*;
+/// Package-relative paths mapped to UTF-8 metadata.
+pub type Files = BTreeMap<String, String>;
+/// Summary (protocol 3) and complete result (protocol 4).
+#[derive(Debug)]
+pub struct Report {
+    pub summary: V,
+    pub full: V,
+}
+impl Report {
+    pub fn full_json(&self) -> String {
+        wire(&self.full)
+    }
+    pub fn summary_json(&self) -> String {
+        wire(&self.summary)
+    }
+    pub fn failed(&self) -> bool {
+        self.full.get("error").is_some()
+    }
+}
+type Parsed = Result<Report, Failure>;
+#[derive(Debug)]
+struct Failure(&'static str, String, String);
+fn bad() -> Failure {
+    Failure("PARSE", String::new(), String::new())
+}
+fn unknown() -> Failure {
+    Failure("DETECTION", String::new(), String::new())
+}
+fn missing(file: &str, prefix: &str, title: bool) -> Failure {
+    Failure(
+        "PARSE",
+        file.into(),
+        format!(
+            "{prefix}_MISSING_{}",
+            if title { "TITLE" } else { "LAUNCH_URL" }
+        ),
+    )
+}
+fn strv(v: &V) -> &str {
+    v.as_str().unwrap_or("")
+}
+fn arr(v: &V) -> &[V] {
+    v.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+fn present(v: &V) -> bool {
+    match v {
+        V::Null => false,
+        V::Bool(b) => *b,
+        V::String(s) => !s.is_empty(),
+        V::Array(a) => !a.is_empty(),
+        V::Object(o) => !o.is_empty(),
+        V::Number(n) => n.as_f64() != Some(0.),
+    }
+}
+fn opt(s: &str) -> V {
+    if s.is_empty() { V::Null } else { j!(s) }
+}
+fn obj() -> V {
+    j!({})
+}
+fn enum_name(s: &str) -> String {
+    let mut out = String::new();
+    let mut lower = false;
+    for c in s.chars() {
+        if lower && c.is_ascii_uppercase() {
+            out.push('_')
+        }
+        lower = c.is_ascii_lowercase();
+        out.push(if c == ',' || c == ' ' {
+            '_'
+        } else {
+            c.to_ascii_uppercase()
+        })
+    }
+    out
+}
+fn marker(files: &Files) -> bool {
+    files.contains_key("xAPI.js") || files.contains_key("sendStatement.js")
+}
+fn summary(
+    kind: &str,
+    file: &str,
+    id: &str,
+    title: &str,
+    launch: &str,
+    desc: &str,
+    details: V,
+) -> V {
+    j!({"moduleType":kind,"edition":kind,"manifestFile":file,"identifier":id,"title":title,"launchUrl":launch,"description":opt(desc),"details":details,"version":null,"durationSeconds":0,"xapiEnabled":true,"multipleLaunchableUnits":false,"diagnostics":[],"errors":[],"warnings":[]})
+}
+fn finish(s: V, mut fields: V, issues: Vec<V>) -> Report {
+    for k in ["moduleType", "manifestFile", "xapiEnabled"] {
+        fields[k] = s[k].clone()
+    }
+    fields["moduleEditionType"] = s["edition"].clone();
+    fields["sizeOnDisk"] = j!(-1);
+    let validation = validation(issues);
+    let mut full = j!({"valid":validation["valid"]});
+    full["metadata"] = fields;
+    full["validation"] = validation;
+    Report { summary: s, full }
+}
+/// Parse already decoded package metadata.
+pub fn parse_package(files: &Files) -> Report {
+    parse(files, "")
+}
+fn parse(files: &Files, base: &str) -> Report {
+    let result = if let Some(text) = files.get("imsmanifest.xml") {
+        scorm::parse(files, text)
+    } else if let Some(text) = files.get("cmi5.xml") {
+        activities::cmi(files, text)
+    } else if let Some(name) = aicc::detect(files) {
+        aicc::parse(files, name)
+    } else if let Some(text) = files.get("tincan.xml") {
+        activities::tincan(files, text)
+    } else {
+        Err(unknown())
+    };
+    result.unwrap_or_else(|e| fatal(e, base))
+}
+// Java sorts map keys by UTF-16 code unit and writes uppercase exponent markers.
+fn wire(v: &V) -> String {
+    fn write(v: &V, s: &mut String) {
+        match v {
+            V::Object(o) => {
+                let mut keys: Vec<_> = o.keys().collect();
+                keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+                s.push('{');
+                for (i, k) in keys.iter().enumerate() {
+                    if i > 0 {
+                        s.push(',')
+                    }
+                    quote(k, s);
+                    s.push(':');
+                    write(&o[*k], s)
+                }
+                s.push('}')
+            }
+            V::Array(a) => {
+                s.push('[');
+                for (i, n) in a.iter().enumerate() {
+                    if i > 0 {
+                        s.push(',')
+                    }
+                    write(n, s)
+                }
+                s.push(']')
+            }
+            V::Number(n) => s.push_str(&n.to_string().replace('e', "E")),
+            V::String(t) => quote(t, s),
+            _ => s.push_str(&v.to_string()),
+        }
+    }
+    fn quote(t: &str, s: &mut String) {
+        let q = serde_json::to_string(t).unwrap();
+        let mut chars = q.chars();
+        while let Some(c) = chars.next() {
+            s.push(c);
+            if c == '\\'
+                && let Some(n) = chars.next()
+            {
+                s.push(n);
+                if n == 'u' {
+                    s.extend(chars.by_ref().take(4).map(|x| x.to_ascii_uppercase()))
+                }
+            }
+        }
+    }
+    let mut out = String::new();
+    write(v, &mut out);
+    out
+}
