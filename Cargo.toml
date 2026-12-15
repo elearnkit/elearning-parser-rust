@@ -9,7 +9,7 @@ repository = "https://github.com/elearnkit/elearning-parser-rust"
 homepage = "https://elearnkit.dev"
 keywords = ["elearning","scorm","cmi5","aicc","xapi"]
 categories = ["parser-implementations","command-line-utilities","wasm"]
-include = ["src/**", "include/**", "LICENSE", "NOTICE", "README.md", "Cargo.lock", "tests/parser.rs"]
+include = ["/src/**", "/include/**", "/LICENSE", "/NOTICE", "/README.md", "/Cargo.lock", "/tests/parser.rs"]
 [lib]
 crate-type = ["rlib","cdylib","staticlib"]
 [dependencies]
