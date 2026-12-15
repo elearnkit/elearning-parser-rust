@@ -16,7 +16,13 @@ pub fn cmi(files: &Files, s: &str) -> Parsed {
     if c.a("id").trim().is_empty() {
         return Err(bad());
     }
-    let mut d = j!({"unitIds":[],"moveOn":{},"masteryScores":{},"courseContextTemplate":c.child("contextTemplate").map(|n|context(n,true)),"unitContextTemplates":{}});
+    let mut d = j!({
+        "unitIds": [],
+        "moveOn": {},
+        "masteryScores": {},
+        "courseContextTemplate": c.child("contextTemplate").map(|n|context(n,true)),
+        "unitContextTemplates": {}
+    });
     for u in units {
         let id = u.a("id");
         if id.trim().is_empty() {
@@ -36,14 +42,32 @@ pub fn cmi(files: &Files, s: &str) -> Parsed {
         }
     }
     let manifest = Reader::new(files).read(&root, "cmi5")?;
-    let mut f = j!({"assignableUnitIds":[],"assignableUnitUrls":[],"auDetails":{},"blockIds":arr(&manifest["blocks"]).iter().map(|b|&b["id"]).collect::<Vec<_>>(),"objectiveIds":arr(&manifest["objectives"]["objectives"]).iter().map(|o|&o["id"]).collect::<Vec<_>>(),"activityTypes":{},"courseContextTemplate":manifest["course"]["contextTemplate"],"assignableUnitContextTemplates":{},"entitlementKeys":{},"launchMethods":{},"launchParameters":{},"masteryScores":d["masteryScores"],"moveOnCriteria":d["moveOn"]});
+    let mut f = j!({
+        "assignableUnitIds": [],
+        "assignableUnitUrls": [],
+        "auDetails": {},
+        "blockIds": arr(&manifest["blocks"]).iter().map(|b|&b["id"]).collect::<Vec<_>>(),
+        "objectiveIds": arr(&manifest["objectives"]["objectives"]).iter().map(|o|&o["id"]).collect::<Vec<_>>(),
+        "activityTypes": {},
+        "courseContextTemplate": manifest["course"]["contextTemplate"],
+        "assignableUnitContextTemplates": {},
+        "entitlementKeys": {},
+        "launchMethods": {},
+        "launchParameters": {},
+        "masteryScores": d["masteryScores"],
+        "moveOnCriteria": d["moveOn"]
+    });
     for group in std::iter::once(&manifest).chain(walk(&manifest["blocks"], "nestedBlocks")) {
         for u in arr(&group["assignableUnits"]) {
             let id = strv(&u["id"]);
             for (k, v) in [("assignableUnitIds", "id"), ("assignableUnitUrls", "url")] {
                 f[k].as_array_mut().unwrap().push(u[v].clone())
             }
-            f["auDetails"][id] = j!({"title":u["title"]["strings"][0]["value"],"description":u["description"]["strings"][0]["value"],"url":u["url"]});
+            f["auDetails"][id] = j!({
+                "title": u["title"]["strings"][0]["value"],
+                "description": u["description"]["strings"][0]["value"],
+                "url": u["url"]
+            });
             for (k, v) in [
                 ("activityTypes", "activityType"),
                 ("assignableUnitContextTemplates", "contextTemplate"),

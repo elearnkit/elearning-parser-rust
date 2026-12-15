@@ -1,6 +1,12 @@
 use super::*;
 pub fn issue(code: &str, location: &str, message: &str, fix: &str) -> V {
-    j!({"code":code,"location":location,"message":message,"suggestedFix":opt(fix),"severity":if code=="ORPHANED_RESOURCE"{"WARNING"}else{"ERROR"}})
+    j!({
+        "code": code,
+        "location": location,
+        "message": message,
+        "suggestedFix": opt(fix),
+        "severity": if code=="ORPHANED_RESOURCE"{"WARNING"}else{"ERROR"}
+    })
 }
 pub fn validation(issues: Vec<V>) -> V {
     let (errors, warnings): (Vec<_>, Vec<_>) =

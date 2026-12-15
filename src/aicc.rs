@@ -199,9 +199,15 @@ fn expression(raw: &str) -> Option<V> {
         ));
         postfix.push(j!({"type":if arity==0{"IDENTIFIER"}else{"OPERATOR"},"value":v,"unary":arity==1,"optional":optional.contains(&v)}))
     }
-    Some(
-        j!({"ast":stack.pop()?.0,"mandatory":optional.is_empty(),"optionalAuIds":optional,"postfixTokens":postfix,"referencedAuIds":ids,"rawExpression":raw,"tokens":tokens}),
-    )
+    Some(j!({
+        "ast": stack.pop()?.0,
+        "mandatory": optional.is_empty(),
+        "optionalAuIds": optional,
+        "postfixTokens": postfix,
+        "referencedAuIds": ids,
+        "rawExpression": raw,
+        "tokens": tokens
+    }))
 }
 fn values(v: &V, k: &str) -> Vec<V> {
     arr(v).iter().map(|x| x[k].clone()).collect()
@@ -230,8 +236,19 @@ fn relations(f: &mut V, pre: &[V], ort: &[V]) -> bool {
         if id.is_empty() {
             continue;
         }
-        let idx=*index.entry(id).or_insert_with(||{let sat=strv(&r["satisfied_by_measure"]).to_lowercase();
- objectives.push(j!({"id":id,"description":r["objective_description"],"associatedAuIds":[],"minNormalizedMeasure":score(&r["min_normalized_measure"]),"progressMeasureWeight":number(strv(&r["progress_measure_weight"])),"satisfiedByMeasure":(!sat.is_empty()).then_some(matches!(sat.as_str(),"true"|"yes"|"1")),"statusMap":pairs(&r["status_map"])}));objectives.len()-1});
+        let idx = *index.entry(id).or_insert_with(|| {
+            let sat = strv(&r["satisfied_by_measure"]).to_lowercase();
+            objectives.push(j!({
+                "id": id,
+                "description": r["objective_description"],
+                "associatedAuIds": [],
+                "minNormalizedMeasure": score(&r["min_normalized_measure"]),
+                "progressMeasureWeight": number(strv(&r["progress_measure_weight"])),
+                "satisfiedByMeasure": (!sat.is_empty()).then_some(matches!(sat.as_str(),"true"|"yes"|"1")),
+                "statusMap": pairs(&r["status_map"])
+            }));
+            objectives.len() - 1
+        });
         let au = strv(&r["au_system_id"]);
         if !au.is_empty() {
             push(&mut objectives[idx], "associatedAuIds", au);
@@ -351,7 +368,13 @@ pub fn parse(files: &Files, name: &str) -> Parsed {
             rules.push(j!({"unitId":k,"postfix":values(&model["postfixTokens"],"value"),"optional":model["optionalAuIds"]}));
             models[k] = model;
         }
-        structures.push(j!({"block":r["block"],"member":r["member"],"prerequisites":opt(raw),"attributesRaw":opt(a),"additionalColumns":r.get("_extra").cloned().unwrap_or_else(obj)}))
+        structures.push(j!({
+            "block": r["block"],
+            "member": r["member"],
+            "prerequisites": opt(raw),
+            "attributesRaw": opt(a),
+            "additionalColumns": r.get("_extra").cloned().unwrap_or_else(obj)
+        }))
     }
     let mut s = summary(
         "AICC",
@@ -396,7 +419,12 @@ pub fn parse(files: &Files, name: &str) -> Parsed {
             for k in ["CA", "CL", "CR", "MT", "TL", "MANDATORY", "OPTIONAL"] {
                 extra.as_object_mut().unwrap().remove(k);
             }
-            criteria = j!({"completionAction":a["CA"],"completionLessonStatus":a["CL"],"completionResultStatus":a["CR"],"additionalRules":extra})
+            criteria = j!({
+                "completionAction": a["CA"],
+                "completionLessonStatus": a["CL"],
+                "completionResultStatus": a["CR"],
+                "additionalRules": extra
+            })
         }
         if !present(&u["Mastery_Score"]) && present(&behavior["mastery_score"]) {
             u["Mastery_Score"] = behavior["mastery_score"].clone()
@@ -434,7 +462,17 @@ pub fn parse(files: &Files, name: &str) -> Parsed {
         u["prerequisiteReferencedAuIds"] = j!(arr(&model["referencedAuIds"]));
         u["prerequisitesMandatory"] = j!(model["mandatory"] == true);
         if present(model) {
-            parsed.push(j!({"assignableUnitId":k,"expression":model,"completionCriteria":criteria,"rawExpression":model["rawExpression"],"mandatory":model["mandatory"],"optionalAuIds":model["optionalAuIds"],"referencedAuIds":model["referencedAuIds"],"tokens":values(&model["tokens"],"value"),"postfixTokens":values(&model["postfixTokens"],"value")}))
+            parsed.push(j!({
+                "assignableUnitId": k,
+                "expression": model,
+                "completionCriteria": criteria,
+                "rawExpression": model["rawExpression"],
+                "mandatory": model["mandatory"],
+                "optionalAuIds": model["optionalAuIds"],
+                "referencedAuIds": model["referencedAuIds"],
+                "tokens": values(&model["tokens"],"value"),
+                "postfixTokens": values(&model["postfixTokens"],"value")
+            }))
         }
         extended |= !u["masteryScoreNormalized"].is_null()
             || !u["maxTimeAllowedNormalized"].is_null()
@@ -442,7 +480,25 @@ pub fn parse(files: &Files, name: &str) -> Parsed {
         units.push(u)
     }
     let lvl = number(strv(&course["level"])).unwrap_or(1.);
-    let mut f = j!({"manifest":{"course":crs,"assignableUnits":units,"descriptors":descriptors,"courseStructures":structures,"prerequisitesTable":pre,"objectivesRelationTable":ort,"launchUrl":launch},"assignableUnitChildren":children,"assignableUnitIds":ids,"assignableUnitNames":units.iter().map(|v|&v["File_Name"]).collect::<Vec<_>>(),"objectivesRelationCount":(!ort.is_empty()).then_some(ort.len()),"parsedPrerequisites":parsed,"prerequisitesEdgeCount":(!pre.is_empty()).then_some(pre.len()),"requiresLevel2":!pre.is_empty()||!parsed.is_empty()||extended||lvl>=2.,"requiresLevel3":!ort.is_empty()||lvl>=3.});
+    let mut f = j!({
+        "manifest": {
+            "course": crs,
+            "assignableUnits": units,
+            "descriptors": descriptors,
+            "courseStructures": structures,
+            "prerequisitesTable": pre,
+            "objectivesRelationTable": ort,
+            "launchUrl": launch
+        },
+        "assignableUnitChildren": children,
+        "assignableUnitIds": ids,
+        "assignableUnitNames": units.iter().map(|v|&v["File_Name"]).collect::<Vec<_>>(),
+        "objectivesRelationCount": (!ort.is_empty()).then_some(ort.len()),
+        "parsedPrerequisites": parsed,
+        "prerequisitesEdgeCount": (!pre.is_empty()).then_some(pre.len()),
+        "requiresLevel2": !pre.is_empty()||!parsed.is_empty()||extended||lvl>=2.,
+        "requiresLevel3": !ort.is_empty()||lvl>=3.
+    });
     let advanced = relations(&mut f, &pre, &ort);
     f["requiresLevel4"] = j!(advanced || lvl >= 4.);
     Ok(finish(s, f, vec![]))

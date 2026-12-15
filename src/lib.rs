@@ -102,7 +102,23 @@ fn summary(
     desc: &str,
     details: V,
 ) -> V {
-    j!({"moduleType":kind,"edition":kind,"manifestFile":file,"identifier":id,"title":title,"launchUrl":launch,"description":opt(desc),"details":details,"version":null,"durationSeconds":0,"xapiEnabled":true,"multipleLaunchableUnits":false,"diagnostics":[],"errors":[],"warnings":[]})
+    j!({
+        "moduleType": kind,
+        "edition": kind,
+        "manifestFile": file,
+        "identifier": id,
+        "title": title,
+        "launchUrl": launch,
+        "description": opt(desc),
+        "details": details,
+        "version": null,
+        "durationSeconds": 0,
+        "xapiEnabled": true,
+        "multipleLaunchableUnits": false,
+        "diagnostics": [],
+        "errors": [],
+        "warnings": []
+    })
 }
 fn finish(s: V, mut fields: V, issues: Vec<V>) -> Report {
     for k in ["moduleType", "manifestFile", "xapiEnabled"] {

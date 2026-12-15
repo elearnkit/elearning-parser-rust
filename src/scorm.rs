@@ -147,7 +147,17 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
             flags.insert(format!("SCHEMA_LOCATION_{}", k.to_uppercase()));
         }
     }
-    let mut f = j!({"activityDeliveryControls":{},"deliveryControlOverrides":[],"controlModes":{},"completionThresholds":{},"hideLmsUi":{},"dataFromLms":{},"timeLimitActions":{},"hasSequencing":level=="FULL","sequencingLevel":level});
+    let mut f = j!({
+        "activityDeliveryControls": {},
+        "deliveryControlOverrides": [],
+        "controlModes": {},
+        "completionThresholds": {},
+        "hideLmsUi": {},
+        "dataFromLms": {},
+        "timeLimitActions": {},
+        "hasSequencing": level=="FULL",
+        "sequencingLevel": level
+    });
     let defaults =
         j!({"tracked":true,"completionSetByContent":false,"objectiveSetByContent":false});
     let collection = arr(&m["sequencingCollection"]["sequencingList"]);

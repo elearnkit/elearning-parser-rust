@@ -39,17 +39,16 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           file=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl
-          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$file.tar.gz" -o "$RUNNER_TEMP/bindgen.tgz"
+          curl --retry 3 --max-time 90 -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$file.tar.gz" -o "$RUNNER_TEMP/bindgen.tgz"
           echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/bindgen.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/bindgen.tgz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$file" >> "$GITHUB_PATH"
           npm install --no-save --ignore-scripts playwright@1.66.0
-          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/playwright install --with-deps --only-shell chromium
       - run: ./scripts/test-interfaces.sh target/spec
       - name: Build release archives
         if: github.event_name == 'workflow_dispatch'
         run: |
-          cargo build --release --locked
           mkdir dist
           tar czf dist/elearning-parser-linux-x86_64.tar.gz LICENSE NOTICE include -C target/release elearning-parser libelearning_parser.so libelearning_parser.a
           tar czf dist/elearning-parser-web.tar.gz LICENSE NOTICE pkg

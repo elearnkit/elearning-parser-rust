@@ -38,7 +38,7 @@ try {
   for (const file of files) {
     const path = dir + '/' + file;
     const input = [3, 4].map(protocol => JSON.stringify({ protocol, path }) + '\n').join('');
-    const expected = execFileSync('target/debug/elearning-parser', ['--adapter'], { input, encoding: 'utf8' });
+    const expected = execFileSync('target/release/elearning-parser', ['--adapter'], { input, encoding: 'utf8' });
     const c = execFileSync('target/consumer', [path], { encoding: 'utf8' });
     assert.equal(c, expected, file + ' C ABI');
     await page.locator('input').setInputFiles(path);

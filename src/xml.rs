@@ -228,9 +228,11 @@ pub fn threshold(n: &Node) -> Result<V, Failure> {
     if weight.starts_with('-') {
         return Err(bad());
     }
-    Ok(
-        j!({"completedByMeasure":n.attrs.get("completedByMeasure").map_or(simple,|s| matches!(s.trim(),"true"|"1")),"minProgressMeasure":measure(if min.is_empty(){"1"}else{min})?,"progressWeight":weight}),
-    )
+    Ok(j!({
+        "completedByMeasure": n.attrs.get("completedByMeasure").map_or(simple,|s| matches!(s.trim(),"true"|"1")),
+        "minProgressMeasure": measure(if min.is_empty(){"1"}else{min})?,
+        "progressWeight": weight
+    }))
 }
 pub fn context(n: &Node, summary: bool) -> V {
     let mut out = obj();
@@ -293,7 +295,10 @@ impl<'a> Reader<'a> {
                     } else {
                         lines(&c.text)
                     };
-                    values.push(j!({"language":c.attrs.get("language").or_else(||c.attrs.get("lang")),"value":if kind=="single"||!c.attrs.is_empty(){opt(&v)}else{j!(v)}}));
+                    values.push(j!({
+                        "language": c.attrs.get("language").or_else(||c.attrs.get("lang")),
+                        "value": if kind=="single"||!c.attrs.is_empty(){opt(&v)}else{j!(v)}
+                    }));
                 }
                 return Ok(if kind == "single" {
                     j!({"langString":values.first()})
