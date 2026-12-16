@@ -164,6 +164,16 @@ fn non_utf8_xml_only_matters_when_consumed() {
     let result = course(MANIFEST);
     assert_eq!(result.full["valid"], true);
     assert_eq!(result.summary["title"], "Café");
+    for reference in [
+        r#"<metadata location="notes.xml"/>"#,
+        "<metadata><location>notes.xml</location></metadata>",
+    ] {
+        let ignored = MANIFEST.replace(
+            "</manifest>",
+            &format!("<extension>{reference}</extension></manifest>"),
+        );
+        assert_eq!(course(&ignored).full, result.full);
+    }
     let linked = MANIFEST.replace("</metadata>", "<location>notes.xml</location></metadata>");
     assert_eq!(course(&linked).full["error"], "PARSE");
 }

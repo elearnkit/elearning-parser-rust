@@ -115,29 +115,15 @@ fn inspect(
         let Some(text) = load("imsmanifest.xml")? else {
             return Ok(fail());
         };
-        if let Some(root) = xml(&text) {
-            for meta in root.descendants("metadata") {
-                // Match the binding reader: last child wins, then attribute, without trimming.
-                let location = meta
-                    .kids
-                    .iter()
-                    .rev()
-                    .find(|n| n.name.eq_ignore_ascii_case("location"))
-                    .map(|n| n.text.as_str())
-                    .or_else(|| {
-                        meta.attrs
-                            .iter()
-                            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
-                            .map(|(_, v)| v.as_str())
-                    });
-                if let Some(path) = location
-                    && path.to_ascii_lowercase().ends_with(".xml")
-                    && path != "imsmanifest.xml"
-                    && files.contains_key(path)
-                {
-                    selected.insert(path.to_owned());
-                }
-            }
+        if files
+            .keys()
+            .any(|p| p != "imsmanifest.xml" && p.to_ascii_lowercase().ends_with(".xml"))
+        {
+            selected.extend(
+                scorm::external_paths(&text)
+                    .into_iter()
+                    .filter(|p| p != "imsmanifest.xml" && files.contains_key(p)),
+            );
         }
         files.insert("imsmanifest.xml".into(), text);
     } else if files.contains_key("cmi5.xml") {

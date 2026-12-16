@@ -1,5 +1,19 @@
 use super::*;
 const FILE: &str = "imsmanifest.xml";
+/// Collect only paths consulted by the actual edition-specific bindings.
+/// An empty source lets the reader visit metadata without loading its LOM.
+pub(super) fn external_paths(text: &str) -> BTreeSet<String> {
+    let mut locations = BTreeSet::new();
+    if let Ok((root, legacy, _)) = header(text) {
+        let empty = Files::new();
+        let mut reader = Reader::new(&empty);
+        reader.locations = Some(&mut locations);
+        // The normal parse reports binding failures, including partial manifests.
+        let _ = manifest(&mut reader, &root, legacy);
+    }
+    locations
+}
+
 fn manifest(reader: &mut Reader, root: &Node, legacy: bool) -> Result<V, Failure> {
     let mut m = obj();
     let edition = if legacy { "12" } else { "2004" };

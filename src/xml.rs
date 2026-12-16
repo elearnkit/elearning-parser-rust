@@ -321,6 +321,7 @@ static MODELS: LazyLock<V> =
     LazyLock::new(|| serde_json::from_str(include_str!("bindings.json")).unwrap());
 pub struct Reader<'a> {
     pub files: &'a Files,
+    pub locations: Option<&'a mut BTreeSet<String>>,
     pub budget: usize,
 }
 impl<'a> Reader<'a> {
@@ -328,6 +329,7 @@ impl<'a> Reader<'a> {
         Self {
             files,
             budget: 1_000_000,
+            locations: None,
         }
     }
     pub fn read(&mut self, n: &Node, kind: &str) -> Result<V, Failure> {
@@ -488,6 +490,10 @@ impl<'a> Reader<'a> {
         if matches!(kind, "metadata" | "componentMetadata") {
             let loc = strv(&out["location"]);
             if loc.to_lowercase().ends_with(".xml")
+                && let Some(locations) = &mut self.locations
+            {
+                locations.insert(loc.to_owned());
+            } else if loc.to_lowercase().ends_with(".xml")
                 && let Some(s) = self.files.get(loc)
             {
                 self.budget = self.budget.checked_sub(s.len() / 16).ok_or_else(bad)?;
