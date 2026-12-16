@@ -113,3 +113,19 @@ fn csv_rejects_junk_after_closing_quote() {
     ]));
     assert_eq!(r.full["error"], "PARSE");
 }
+
+#[test]
+fn organization_matching_is_case_sensitive_in_both_editions() {
+    for edition in ["1.2", "2004 4th Edition"] {
+        let text=MANIFEST.replace("1.2",edition).replace("<organizations>",r#"<organizations default="o"><Organization identifier="wrong"><title>Wrong</title><item identifier="x" identifierref="other"/></Organization>"#).replace("</resources>",r#"<resource identifier="other" href="wrong.html" scormtype="asset"/></resources>"#);
+        let r = parse_package(&Files::from([("imsmanifest.xml".into(), text)]));
+        assert_eq!(r.summary["title"], "Café");
+        assert_eq!(r.summary["launchUrl"], "start.html");
+        let orgs = r.full["metadata"]["manifest"]["organizations"]["organizationList"]
+            .as_array()
+            .unwrap();
+        assert_eq!(orgs.len(), 1);
+        assert_eq!(orgs[0]["items"][0]["identifier"], "a");
+        assert_eq!(r.summary["warnings"][0], "ORPHANED_RESOURCE");
+    }
+}

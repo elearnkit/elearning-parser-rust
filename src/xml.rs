@@ -333,11 +333,17 @@ impl<'a> Reader<'a> {
                 "appearance" if n.child("appearence").is_some() => "appearence",
                 _ => name,
             };
-            let matches: Vec<_> = n
-                .kids
-                .iter()
-                .filter(|c| c.name.eq_ignore_ascii_case(name))
-                .collect();
+            let matches: Vec<_> = if key == "organizationList"
+                && matches!(kind, "organizations12" | "organizations2004")
+            {
+                // Use the same exact child sequence as the SCORM organization selector.
+                n.all("organization")
+            } else {
+                n.kids
+                    .iter()
+                    .filter(|c| c.name.eq_ignore_ascii_case(name))
+                    .collect()
+            };
             let attr = n
                 .attrs
                 .iter()

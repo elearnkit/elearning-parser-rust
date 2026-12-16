@@ -104,9 +104,9 @@ pub fn scorm_issues(
             ))
         }
     }
-    let refs: BTreeSet<_> = root
-        .descendants("item")
-        .into_iter()
+    let refs: BTreeSet<_> = orgs
+        .iter()
+        .flat_map(|o| o.descendants("item"))
         .map(|i| i.a("identifierref"))
         .collect();
     let ids: BTreeSet<_> = rs.iter().map(|r| r.a("identifier")).collect();
