@@ -98,6 +98,11 @@ fn invalid_duration_and_padded_external_reference() {
             .full["error"],
         "PARSE"
     );
+    assert_eq!(
+        course("<lom><technical><duration><duration>-PT1H</duration></duration></technical></lom>")
+            .full["error"],
+        "PARSE"
+    );
     let r = course("<location> lom.xml </location>");
     assert!(r.summary["description"].is_null());
     assert!(r.full["metadata"]["manifest"]["metadata"]["lom"].is_null());
@@ -128,4 +133,15 @@ fn organization_matching_is_case_sensitive_in_both_editions() {
         assert_eq!(orgs[0]["items"][0]["identifier"], "a");
         assert_eq!(r.summary["warnings"][0], "ORPHANED_RESOURCE");
     }
+}
+
+#[test]
+fn manifest_identifier_is_exact_in_2004() {
+    let xml = MANIFEST
+        .replace("1.2", "2004 2nd Edition")
+        .replace("\"m\"", "\" o \"");
+    let result = parse_package(&Files::from([("imsmanifest.xml".into(), xml)]));
+    assert_eq!(result.full["metadata"]["manifest"]["identifier"], " o ");
+    assert_eq!(result.summary["errors"], serde_json::json!([]));
+    assert_eq!(result.full["validation"]["errors"], serde_json::json!([]));
 }

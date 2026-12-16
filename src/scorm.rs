@@ -412,7 +412,9 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
     validate_scores(&root)?;
     let mut m = manifest(&mut Reader::new(files), &root, legacy)?;
     if !legacy {
-        normalize(&mut root);
+        for child in &mut root.kids {
+            normalize(child);
+        }
     }
     let loc = strv(&m["metadata"]["location"]);
     let ext = files
@@ -592,8 +594,14 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
         s["edition"] = j!(format!("SCORM_2004_{ed}_EDITION"))
     }
     s["version"] = j!(root.attrs.get("version"));
-    let duration = lom.map_or(0., |n| seconds(n.val("technical/duration/duration")));
-    if !duration.is_finite() || duration < 0. {
+    let raw_duration = lom.map_or("", |n| n.val("technical/duration/duration"));
+    let duration = seconds(raw_duration);
+    if !duration.is_finite()
+        || raw_duration.starts_with("-P")
+        || raw_duration.starts_with("-p")
+        || (raw_duration.starts_with('-') && raw_duration.contains(':'))
+        || duration < 0.
+    {
         return Err(bad());
     }
     s["durationSeconds"] = j!(duration);
