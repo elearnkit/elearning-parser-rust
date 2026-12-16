@@ -4,14 +4,18 @@ use serde_json::{Value as V, json as j};
 use std::collections::{BTreeMap, BTreeSet};
 mod activities;
 mod aicc;
+mod cache;
+pub use cache::{CacheStatistics, CachedFileAccess};
 mod input;
 mod interfaces;
+mod registry;
+pub use registry::{DetectorPlugin, ParserRegistry};
 mod scorm;
 mod validation;
 mod xml;
 #[cfg(not(target_arch = "wasm32"))]
 pub use input::parse_path;
-pub use input::parse_zip;
+pub use input::{FileAccess, parse_access, parse_access_with_options, parse_zip};
 use validation::*;
 use xml::*;
 /// Package-relative paths mapped to UTF-8 metadata.
@@ -132,19 +136,75 @@ fn finish(s: V, mut fields: V, issues: Vec<V>) -> Report {
     full["validation"] = validation;
     Report { summary: s, full }
 }
+/// Per-parse limits and storage metadata. The default preserves protocol 4.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ParserOptions {
+    pub max_manifest_size: Option<usize>,
+    pub calculate_module_size: bool,
+}
+
+/// Identify the format without validating the course or reading external metadata.
+pub fn detect_module_type(files: &Files) -> Option<&'static str> {
+    let names: BTreeSet<_> = files.keys().map(|name| name.to_ascii_lowercase()).collect();
+    if let Some((_, text)) = files
+        .iter()
+        .find(|(p, _)| p.eq_ignore_ascii_case("imsmanifest.xml"))
+    {
+        let (_, legacy, _) = scorm::header(text).ok()?;
+        return Some(if legacy { "SCORM_12" } else { "SCORM_2004" });
+    }
+    if names.contains("cmi5.xml") {
+        return Some("CMI5");
+    }
+    if names.iter().any(|n| n.ends_with(".au")) && names.iter().any(|n| n.ends_with(".crs")) {
+        return Some("AICC");
+    }
+    names.contains("tincan.xml").then_some("XAPI")
+}
+
 /// Parse already decoded package metadata.
 pub fn parse_package(files: &Files) -> Report {
-    parse(files, "")
+    parse_package_with_options(files, ParserOptions::default())
 }
-fn parse(files: &Files, base: &str) -> Report {
+pub fn parse_package_with_options(files: &Files, options: ParserOptions) -> Report {
+    parse(files, "", options, true)
+}
+
+/// Serialize only metadata. Fatal errors retain the complete error response.
+pub fn parse_only_json(files: &Files, options: ParserOptions) -> String {
+    let report = parse(files, "", options, false);
+    wire(report.full.get("metadata").unwrap_or(&report.full))
+}
+
+/// Serialize validation alone, retaining fatal errors.
+pub fn validate_package_json(files: &Files, options: ParserOptions) -> String {
+    let report = parse_package_with_options(files, options);
+    if report.failed() {
+        report.full_json()
+    } else {
+        wire(&report.full["validation"])
+    }
+}
+
+fn parse(files: &Files, base: &str, options: ParserOptions, validate: bool) -> Report {
+    let checked = |text: &str| {
+        if options
+            .max_manifest_size
+            .is_some_and(|max| text.len() > max)
+        {
+            Err(bad())
+        } else {
+            Ok(())
+        }
+    };
     let result = if let Some(text) = files.get("imsmanifest.xml") {
-        scorm::parse(files, text)
+        checked(text).and_then(|_| scorm::parse(files, text, validate))
     } else if let Some(text) = files.get("cmi5.xml") {
-        activities::cmi(files, text)
+        checked(text).and_then(|_| activities::cmi(files, text))
     } else if let Some(name) = aicc::detect(files) {
         aicc::parse(files, name)
     } else if let Some(text) = files.get("tincan.xml") {
-        activities::tincan(files, text)
+        checked(text).and_then(|_| activities::tincan(files, text))
     } else {
         Err(unknown())
     };

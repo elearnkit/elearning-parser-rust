@@ -73,3 +73,43 @@ the wasm32-unknown-unknown target, wasm-bindgen-cli 0.2.130, Node, Playwright 1.
 The test selects each ZIP offline and compares both responses against the native CLI.
 
 Apache-2.0. See LICENSE and NOTICE.
+
+## Caller-provided storage
+
+Implement `FileAccess` and pass a mutable borrow to `parse_access`. Return package-relative
+names from `list_files("")` and a fresh reader from `open`. The result is an
+`io::Result<Report>`. Call `full_json()` on the report for complete metadata and
+validation. The [recording example](examples/storage_adapter.rs) uses in-memory bytes.
+
+## Independent parser operations
+
+Call `detect_module_type(&files)`, `parse_only_json(&files, options)` or
+`validate_package_json(&files, options)`. The JSON functions preserve complete
+fatal errors. `ParserOptions::default()` preserves existing behavior.
+Use `max_manifest_size` for an XML manifest byte limit. For SCORM,
+`parse_access_with_options` uses the provider's optional `total_size()` when
+`calculate_module_size` is true. Unknown size remains -1.
+
+## Custom detectors, parsers and caching
+
+Create a `ParserRegistry` per application configuration. Higher priorities run
+first. Java's default SCORM detector has priority 100. Return `Ok(None)` to decline.
+
+```rust,ignore
+use elearning_parser::{CachedFileAccess, FileAccess, ParserRegistry};
+
+let mut registry = ParserRegistry::default();
+let token = registry.register_detector("Vendor", 110, |files| {
+    Ok(files.file_exists("vendor.json")?.then(|| "VENDOR".into()))
+});
+registry.register_parser("VENDOR", parse_vendor_json);
+let mut cached = CachedFileAccess::new(&mut provider);
+let json = registry.parse_json(&mut cached, Default::default())?;
+registry.unregister_detector(&token);
+registry.unregister_parser("VENDOR");
+```
+
+Here `provider` implements `FileAccess` and `parse_vendor_json(files, options)`
+returns `io::Result<String>`. The cache holds up to 128 entries and 16 MiB
+of body data by default. Inspect `cached.statistics()` and call
+`cached.clear_caches()` when the package changes.
