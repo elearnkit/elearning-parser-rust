@@ -1,0 +1,126 @@
+{
+  "": {
+    "manifest": "manifest",
+    "coursestructure": "courseStructure",
+    "tincan": "tincan",
+    "lom": "lom"
+  },
+  "manifest": {
+    "organizations": "organizations",
+    "resources": "resources",
+    "metadata": "metadata",
+    "sequencingcollection": "sequencingCollection",
+    "manifest": "manifest"
+  },
+  "metadata": {
+    "schema": "schema",
+    "location": "location",
+    "lom": "lom"
+  },
+  "lom": {
+    "general": "general",
+    "technical": "technical"
+  },
+  "general": {
+    "title": "title",
+    "description": "description"
+  },
+  "technical": {
+    "duration": "duration"
+  },
+  "duration": {
+    "duration": "duration"
+  },
+  "title": {
+    "langstring": "langstring"
+  },
+  "description": {
+    "langstring": "langstring"
+  },
+  "organizations": {
+    "organization": "organization"
+  },
+  "organization": {
+    "title": "title",
+    "item": "item",
+    "sequencing": "sequencing",
+    "metadata": "metadata"
+  },
+  "item": {
+    "title": "title",
+    "item": "item",
+    "prerequisites": "prerequisites",
+    "masteryscore": "masteryscore",
+    "timelimitaction": "timelimitaction",
+    "maxtimeallowed": "maxtimeallowed",
+    "completionthreshold": "completionThreshold",
+    "sequencing": "sequencing",
+    "presentation": "presentation",
+    "metadata": "metadata"
+  },
+  "resources": {
+    "resource": "resource"
+  },
+  "resource": {
+    "file": "file",
+    "dependency": "dependency",
+    "metadata": "metadata"
+  },
+  "sequencingCollection": {
+    "sequencing": "sequencing"
+  },
+  "sequencing": {
+    "controlmode": "controlMode",
+    "deliverycontrols": "deliveryControls",
+    "objectives": "objectives",
+    "rolluprules": "rollupRules",
+    "randomizationcontrols": "randomizationControls",
+    "limitconditions": "limitConditions"
+  },
+  "rollupRules": {
+    "rolluprule": "rollupRule"
+  },
+  "rollupRule": {
+    "rollupaction": "rollupAction"
+  },
+  "presentation": {
+    "navigationinterface": "navigationInterface"
+  },
+  "navigationInterface": {
+    "hidelmsui": "hideLMSUI"
+  },
+  "courseStructure": {
+    "course": "course",
+    "block": "block",
+    "au": "au"
+  },
+  "course": {
+    "title": "title",
+    "description": "description",
+    "contexttemplate": "contextTemplate"
+  },
+  "block": {
+    "title": "title",
+    "description": "description",
+    "block": "block",
+    "au": "au"
+  },
+  "au": {
+    "title": "title",
+    "description": "description",
+    "url": "url",
+    "contexttemplate": "contextTemplate"
+  },
+  "tincan": {
+    "activities": "activities"
+  },
+  "activities": {
+    "activity": "activity"
+  },
+  "activity": {
+    "name": "name",
+    "description": "description",
+    "launch": "launch",
+    "extensions": "extensions"
+  }
+}
