@@ -50,12 +50,7 @@ impl Default for ParserRegistry {
         });
         registry.register_detector("AICC", 80, |access| {
             let paths = access.list_files("")?;
-            let has = |suffix: &str| {
-                paths
-                    .iter()
-                    .any(|p| p.to_ascii_lowercase().ends_with(suffix))
-            };
-            Ok((has(".au") && has(".crs")).then(|| "AICC".into()))
+            Ok(crate::aicc::has_signature(paths.iter().map(String::as_str)).then(|| "AICC".into()))
         });
         registry.register_detector("Tin Can", 40, |access| {
             Ok(access

@@ -367,3 +367,54 @@ fn bounded_cache() {
     );
     assert_eq!(small.statistics().entries, 0);
 }
+
+#[test]
+fn detection_respects_root_filenames() {
+    use elearning_parser::detect_module_type;
+    for name in ["IMSManifest.xml", "CMI5.XML", "TinCan.xml"] {
+        let files = Files::from([(name.into(), MANIFEST.into())]);
+        assert_eq!(detect_module_type(&files), None);
+        assert_eq!(parse_package(&files).full["error"], "DETECTION");
+    }
+    let files = Files::from([
+        ("tincan.xml".into(), String::new()),
+        ("sub/m.au".into(), String::new()),
+        ("sub/m.crs".into(), String::new()),
+    ]);
+    assert_eq!(detect_module_type(&files), Some("XAPI"));
+}
+
+#[test]
+fn exact_external_location_in_root_and_component_metadata() {
+    for (path, attr, child) in [
+        ("lom.xml", r#"location="lom.xml""#, ""),
+        (" lom.xml", r#"LOCATION=" lom.xml""#, ""),
+        (
+            " lom.xml",
+            r#"location="ignored.xml""#,
+            "<location> lom.xml</location>",
+        ),
+    ] {
+        let component = MANIFEST.replace("1.2", "2004 4th Edition").replace(
+            "<title>",
+            &format!("<metadata {attr}>{child}</metadata><title>"),
+        );
+        let root = MANIFEST.replace("<metadata>", &format!("<metadata {attr}>{child}"));
+        for manifest in [root, component] {
+            let lom =
+                "<lom><general><title><string>External title</string></title></general></lom>";
+            let files = Files::from([
+                ("imsmanifest.xml".into(), manifest.clone()),
+                (path.into(), lom.into()),
+            ]);
+            let expected = parse_package(&files).full_json();
+            assert!(expected.contains("External title"), "{expected}");
+            let data = zip(&[
+                ("imsmanifest.xml", &manifest),
+                (path, lom),
+                ("ignored.xml", "bad"),
+            ]);
+            assert_eq!(parse_zip(&data).full_json(), expected);
+        }
+    }
+}

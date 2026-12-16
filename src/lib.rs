@@ -145,21 +145,17 @@ pub struct ParserOptions {
 
 /// Identify the format without validating the course or reading external metadata.
 pub fn detect_module_type(files: &Files) -> Option<&'static str> {
-    let names: BTreeSet<_> = files.keys().map(|name| name.to_ascii_lowercase()).collect();
-    if let Some((_, text)) = files
-        .iter()
-        .find(|(p, _)| p.eq_ignore_ascii_case("imsmanifest.xml"))
-    {
+    if let Some(text) = files.get("imsmanifest.xml") {
         let (_, legacy, _) = scorm::header(text).ok()?;
         return Some(if legacy { "SCORM_12" } else { "SCORM_2004" });
     }
-    if names.contains("cmi5.xml") {
+    if files.contains_key("cmi5.xml") {
         return Some("CMI5");
     }
-    if names.iter().any(|n| n.ends_with(".au")) && names.iter().any(|n| n.ends_with(".crs")) {
+    if aicc::has_signature(files.keys().map(String::as_str)) {
         return Some("AICC");
     }
-    names.contains("tincan.xml").then_some("XAPI")
+    files.contains_key("tincan.xml").then_some("XAPI")
 }
 
 /// Parse already decoded package metadata.

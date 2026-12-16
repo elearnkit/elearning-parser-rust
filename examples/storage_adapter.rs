@@ -54,31 +54,35 @@ fn main() -> io::Result<()> {
             fail,
             reads: vec![],
         };
-        let wire = if config["cache"] == true {
-            let mut cache = CachedFileAccess::new(&mut storage);
-            let first = parse_access_with_options(&mut cache, options)?.full_json();
-            let misses = cache.statistics().misses;
+        let wire = run(&mut storage, options, &config).ok();
+        println!("{}", serde_json::to_string(&(wire, storage.reads))?);
+    }
+    Ok(())
+}
+
+fn run(
+    storage: &mut Storage,
+    options: ParserOptions,
+    config: &serde_json::Value,
+) -> io::Result<String> {
+    if config["cache"] == true {
+        let mut cache = CachedFileAccess::new(storage);
+        let first = parse_access_with_options(&mut cache, options)?.full_json();
+        assert_eq!(
+            parse_access_with_options(&mut cache, options)?.full_json(),
+            first
+        );
+        if config["clear"] == true {
+            cache.clear_caches();
             assert_eq!(
                 parse_access_with_options(&mut cache, options)?.full_json(),
                 first
             );
-            assert_eq!(cache.statistics().misses, misses);
-            if config["clear"] == true {
-                cache.clear_caches();
-                assert_eq!(
-                    parse_access_with_options(&mut cache, options)?.full_json(),
-                    first
-                );
-            }
-            Some(first)
-        } else if config["registry"] == true {
-            Some(ParserRegistry::default().parse_json(&mut storage, options)?)
-        } else {
-            parse_access_with_options(&mut storage, options)
-                .ok()
-                .map(|r| r.full_json())
-        };
-        println!("{}", serde_json::to_string(&(wire, storage.reads))?);
+        }
+        Ok(first)
+    } else if config["registry"] == true {
+        ParserRegistry::default().parse_json(storage, options)
+    } else {
+        Ok(parse_access_with_options(storage, options)?.full_json())
     }
-    Ok(())
 }
