@@ -8,6 +8,7 @@ pub struct Node {
     pub kids: Vec<Node>,
     pub text: String,
     pub second: bool,
+    pub scorm2004: bool,
 }
 impl Node {
     pub fn a(&self, k: &str) -> &str {
@@ -39,6 +40,32 @@ impl Node {
         v
     }
 }
+static ELEMENTS: LazyLock<BTreeMap<String, Files>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("elements.json")).unwrap());
+
+// A different spelling restarts an XML collection. Tin Can activities accumulate.
+fn bind_names(node: &mut Node) {
+    let Some(names) = ELEMENTS.get(&node.name) else {
+        return;
+    };
+    let mut last: BTreeMap<&str, Option<String>> = BTreeMap::new();
+    node.kids.reverse();
+    node.kids.retain_mut(|child| {
+        if let Some(name) = names.get(&child.name.to_ascii_lowercase()) {
+            if node.name != "activities" {
+                let raw = last.entry(name).or_insert_with(|| Some(child.name.clone()));
+                if raw.as_ref() != Some(&child.name) {
+                    *raw = None;
+                    return false;
+                }
+            }
+            child.name.clone_from(name);
+            bind_names(child)
+        }
+        true
+    });
+    node.kids.reverse()
+}
 pub fn xml(s: &str) -> Option<Node> {
     let doc = roxmltree::Document::parse_with_options(
         s,
@@ -64,6 +91,9 @@ pub fn xml(s: &str) -> Option<Node> {
         Some(Node {
             name,
             ns: uri.into(),
+            scorm2004: depth == 0
+                && n.namespaces()
+                    .any(|x| x.uri().ends_with("adlcp_v1p3") || x.uri().ends_with("adlcp_v1p2")),
             second: depth == 0
                 && n.namespaces()
                     .any(|x| x.uri() == "http://www.adlnet.org/xsd/adlcp_v1p2"),
@@ -85,12 +115,20 @@ pub fn xml(s: &str) -> Option<Node> {
         })
     }
     let root = doc.root_element();
-    build(
+    let mut tree = build(
         root,
         0,
-        (root.tag_name().name() == "courseStructure")
-            .then_some(root.tag_name().namespace().unwrap_or("")),
-    )
+        (root
+            .tag_name()
+            .name()
+            .eq_ignore_ascii_case("courseStructure"))
+        .then_some(root.tag_name().namespace().unwrap_or("")),
+    )?;
+    if let Some(name) = ELEMENTS[""].get(&tree.name.to_ascii_lowercase()) {
+        tree.name.clone_from(name);
+        bind_names(&mut tree);
+    }
+    Some(tree)
 }
 pub fn external(s: &str) -> Option<Node> {
     xml(s).or_else(|| {
@@ -333,11 +371,13 @@ impl<'a> Reader<'a> {
                 "appearance" if n.child("appearence").is_some() => "appearence",
                 _ => name,
             };
-            let matches: Vec<_> = if key == "organizationList"
-                && matches!(kind, "organizations12" | "organizations2004")
+            let matches: Vec<_> = if matches!(
+                kind,
+                "objectives" | "objective" | "organizations12" | "organizations2004"
+            ) && name != "default"
             {
-                // Use the same exact child sequence as the SCORM organization selector.
-                n.all("organization")
+                // Objective members require exact case. Organization groups are already bound.
+                n.all(name)
             } else {
                 n.kids
                     .iter()

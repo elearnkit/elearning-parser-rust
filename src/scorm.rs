@@ -370,6 +370,22 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
             }
         }
     }
+    let bound = root
+        .child("metadata")
+        .and_then(|m| {
+            m.kids
+                .iter()
+                .rev()
+                .find(|n| n.name.eq_ignore_ascii_case("schemaversion"))
+        })
+        .map(|n| n.text.trim().to_lowercase());
+    if version.is_empty() && bound.is_some() {
+        version = if root.scorm2004 {
+            "2004".into()
+        } else {
+            "1.2".into()
+        };
+    }
     let legacy = version.starts_with("1.2");
     if !(legacy
         || version.starts_with("2004")
@@ -562,7 +578,10 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
         localized("description"),
         details,
     );
-    if !legacy {
+    if !legacy && bound.as_deref().is_some_and(|v| v.starts_with("1.2")) {
+        s["edition"] = j!("SCORM_2004");
+    } else if !legacy {
+        let version = bound.as_ref().unwrap_or(&version);
         let ed = if version.contains("4th") {
             "4TH"
         } else if version.contains("3rd") {
