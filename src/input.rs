@@ -21,7 +21,20 @@ fn add(files: &mut Files, name: &str, r: impl Read, left: &mut usize) -> Result<
             .map_err(|_| bad())?;
     }
     *left = left.checked_sub(data.len()).ok_or_else(bad)?;
-    let text = String::from_utf8(data).map_err(|_| bad())?;
+    let text = match String::from_utf8(data) {
+        Ok(text) => text,
+        // Courses may include unrelated XML in other encodings. Keep the entry
+        // present so an actual LOM reference still fails XML parsing.
+        Err(_)
+            if name
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("xml"))
+                && !matches!(name, "imsmanifest.xml" | "cmi5.xml" | "tincan.xml") =>
+        {
+            String::new()
+        }
+        Err(_) => return Err(bad()),
+    };
     files.insert(
         name.into(),
         text.strip_prefix('\u{feff}').unwrap_or(&text).into(),

@@ -169,6 +169,16 @@ pub fn number(s: &str) -> Option<f64> {
 pub fn num(s: &str) -> V {
     serde_json::from_str(s).unwrap_or(V::Null)
 }
+// SCORM limit conditions use only the time component of an ISO period.
+pub fn limit_seconds(s: &str) -> f64 {
+    static PERIOD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^P(?:\d+Y)?(?:\d+M)?(?:\d+W)?(?:\d+D)?T").unwrap());
+    if s.starts_with('P') && !s.contains('T') {
+        return 0.;
+    }
+    seconds(&PERIOD.replace(s, "PT"))
+}
+
 pub fn seconds(s: &str) -> f64 {
     static TIME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$").unwrap()
@@ -435,7 +445,11 @@ impl<'a> Reader<'a> {
                         }
                     }
                     "duration" => {
-                        let f = seconds(s);
+                        let f = if kind == "limits" {
+                            limit_seconds(s)
+                        } else {
+                            seconds(s)
+                        };
                         v = if f == 0. {
                             j!(0.0)
                         } else {

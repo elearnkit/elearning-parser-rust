@@ -74,7 +74,7 @@ fn level(root: &Node, count: usize) -> &'static str {
                     number(n.a("attemptLimit")).unwrap_or_default() > 0.
                         || !n.a("beginTimeLimit").is_empty()
                         || !n.a("endTimeLimit").is_empty()
-                        || n.attrs.values().any(|s| seconds(s) > 0.)
+                        || n.attrs.values().any(|s| limit_seconds(s) > 0.)
                 }
                 "controlMode" => {
                     minimal = true;
