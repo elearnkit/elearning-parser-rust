@@ -28,6 +28,10 @@ def bundle(target, name):
         shutil.copytree('include', stage / 'include')
         for path in [Path('LICENSE'), Path('NOTICE'), build / cli, *(build / lib for lib in libraries)]:
             shutil.copy2(path, stage)
+        if sys.platform == 'darwin':
+            dylib = stage / libraries[0]
+            subprocess.run(['install_name_tool', '-id', '@rpath/' + dylib.name, dylib], check=True)
+            subprocess.run(['codesign', '--force', '--sign', '-', dylib], check=True)
         archive = shutil.make_archive(str(Path('dist', 'elearning-parser-' + name)),
                                       'zip' if os.name == 'nt' else 'gztar', stage)
         unpacked = Path(tmp, 'test')
@@ -41,6 +45,21 @@ def bundle(target, name):
 <resources><resource identifier="r" href="index.html" scormtype="sco"/></resources>
 </manifest>""")
             course.writestr('index.html', 'Course')
+        if sys.platform == 'darwin':
+            dylib = unpacked / libraries[0]
+            subprocess.run(['codesign', '--verify', '--strict', dylib], check=True)
+            consumer = unpacked / 'consumer'
+            subprocess.run(['cc', '-Wall', '-Werror', '-I', unpacked / 'include',
+                            'tests/consumer.c', dylib, '-Wl,-rpath,@executable_path',
+                            '-o', consumer], check=True)
+            links = subprocess.check_output(['otool', '-L', consumer], text=True)
+            if '@rpath/' + dylib.name not in links:
+                raise RuntimeError(f'Non-relocatable C consumer: {links}')
+            linked = subprocess.check_output([consumer, sample])
+            expected = b''.join(subprocess.check_output([unpacked / cli, *flags, sample])
+                                for flags in (['--summary'], []))
+            if linked != expected:
+                raise ValueError('Linked C consumer and CLI differ')
         # Load in a child so Windows releases the DLL before temporary cleanup.
         subprocess.run([sys.executable, __file__, 'check', str(unpacked / cli),
                         str(unpacked / libraries[0]), str(sample)], check=True)

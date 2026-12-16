@@ -55,6 +55,8 @@ Pass true for the summary. Use a Web Worker for large packages.
 
 Include [elearning_parser.h](include/elearning_parser.h) and link with
 `-lelearning_parser`. Each native archive includes a header and static and shared libraries. Windows also includes the DLL import library.
+On macOS link the dylib with an rpath such as `-Wl,-rpath,@executable_path`
+when shipping the library beside the executable. The dylib is ad hoc signed.
 Call `elk_parse_zip(data, length, 4)` with readable bytes and release the returned
 UTF-8 JSON with `elk_free`. Protocol 3 requests a summary. Null indicates an ABI failure.
 See [the consumer](tests/consumer.c).
