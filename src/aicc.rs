@@ -1,6 +1,17 @@
 use super::*;
 use regex::Regex;
 use std::sync::LazyLock;
+pub fn has_signature<'a>(paths: impl Iterator<Item = &'a str>) -> bool {
+    let (mut au, mut crs) = (false, false);
+    for name in paths.filter(|path| !path.contains('/')) {
+        if let Some((_, suffix)) = name.rsplit_once('.') {
+            au |= suffix.eq_ignore_ascii_case("au");
+            crs |= suffix.eq_ignore_ascii_case("crs");
+        }
+    }
+    au && crs
+}
+
 pub fn detect(files: &Files) -> Option<&str> {
     let paths: BTreeMap<_, _> = files
         .keys()

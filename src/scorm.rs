@@ -1,5 +1,19 @@
 use super::*;
 const FILE: &str = "imsmanifest.xml";
+/// Collect only paths consulted by the actual edition-specific bindings.
+/// An empty source lets the reader visit metadata without loading its LOM.
+pub(super) fn external_paths(text: &str) -> BTreeSet<String> {
+    let mut locations = BTreeSet::new();
+    if let Ok((root, legacy, _)) = header(text) {
+        let empty = Files::new();
+        let mut reader = Reader::new(&empty);
+        reader.locations = Some(&mut locations);
+        // The normal parse reports binding failures, including partial manifests.
+        let _ = manifest(&mut reader, &root, legacy);
+    }
+    locations
+}
+
 fn manifest(reader: &mut Reader, root: &Node, legacy: bool) -> Result<V, Failure> {
     let mut m = obj();
     let edition = if legacy { "12" } else { "2004" };
@@ -350,8 +364,8 @@ fn validate_scores(n: &Node) -> Result<(), Failure> {
     }
     Ok(())
 }
-pub fn parse(files: &Files, text: &str) -> Parsed {
-    let mut root = xml(text)
+pub(super) fn header(text: &str) -> Result<(Node, bool, String), Failure> {
+    let root = xml(text)
         .filter(|n| n.name == "manifest")
         .ok_or_else(unknown)?;
     let mut version = root.val("metadata/schemaversion").to_lowercase();
@@ -394,6 +408,11 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
     {
         return Err(unknown());
     }
+    Ok((root, legacy, bound.unwrap_or(version)))
+}
+
+pub fn parse(files: &Files, text: &str, validate: bool) -> Parsed {
+    let (mut root, legacy, version) = header(text)?;
     if legacy {
         for n in root.descendants("maxtimeallowed") {
             let t = n.text.trim();
@@ -580,10 +599,9 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
         localized("description"),
         details,
     );
-    if !legacy && bound.as_deref().is_some_and(|v| v.starts_with("1.2")) {
+    if !legacy && version.starts_with("1.2") {
         s["edition"] = j!("SCORM_2004");
     } else if !legacy {
-        let version = bound.as_ref().unwrap_or(&version);
         let ed = if version.contains("4th") {
             "4TH"
         } else if version.contains("3rd") {
@@ -607,7 +625,11 @@ pub fn parse(files: &Files, text: &str) -> Parsed {
     s["durationSeconds"] = j!(duration);
     s["xapiEnabled"] = j!(marker(files));
     s["multipleLaunchableUnits"] = j!(if legacy { count > 1 } else { refs > 1 });
-    let issues = scorm_issues(&root, &orgs, &rs, prefix, default);
+    let issues = if validate {
+        scorm_issues(&root, &orgs, &rs, prefix, default)
+    } else {
+        vec![]
+    };
     let mut codes: Vec<_> = issues
         .iter()
         .filter(|v| v["code"] != "SCORM12_NO_LAUNCHABLE_RESOURCE")

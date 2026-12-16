@@ -1,45 +1,153 @@
 use super::*;
-use std::io::{Cursor, Read, Seek};
-const LIMIT: usize = 16 * 1024 * 1024;
-fn include(name: &str) -> bool {
-    matches!(name, "xAPI.js" | "sendStatement.js")
-        || name.rsplit_once('.').is_some_and(|(_, ext)| {
-            matches!(
-                ext.to_ascii_lowercase().as_str(),
-                "xml" | "au" | "crs" | "des" | "cst" | "pre" | "ort"
-            )
-        })
-}
-fn add(files: &mut Files, name: &str, r: impl Read, left: &mut usize) -> Result<(), Failure> {
-    if files.len() >= 32768 || files.contains_key(name) {
-        return Err(bad());
+use std::io::{self, Cursor, Read, Seek};
+pub(super) const LIMIT: usize = 16 * 1024 * 1024;
+
+/// A caller-owned package. All names use '/' and are relative to the package root.
+pub trait FileAccess {
+    fn root(&self) -> &str {
+        ""
     }
-    let mut data = Vec::new();
-    if !name.ends_with(".js") {
-        r.take(*left as u64 + 1)
-            .read_to_end(&mut data)
-            .map_err(|_| bad())?;
-    }
-    *left = left.checked_sub(data.len()).ok_or_else(bad)?;
-    let text = match String::from_utf8(data) {
-        Ok(text) => text,
-        // Courses may include unrelated XML in other encodings. Keep the entry
-        // present so an actual LOM reference still fails XML parsing.
-        Err(_)
-            if name
-                .rsplit_once('.')
-                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("xml"))
-                && !matches!(name, "imsmanifest.xml" | "cmi5.xml" | "tincan.xml") =>
-        {
-            String::new()
+    /// List files recursively. An empty directory selects the whole package.
+    fn list_files(&self, directory: &str) -> io::Result<Vec<String>>;
+    fn file_exists(&self, path: &str) -> io::Result<bool>;
+    fn open(&mut self, path: &str) -> io::Result<Box<dyn Read + '_>>;
+    fn full_path(&self, path: &str) -> String {
+        if let Some(absolute) = path.strip_prefix('/') {
+            return absolute.to_owned();
         }
-        Err(_) => return Err(bad()),
+        if self.root().is_empty() {
+            path.into()
+        } else {
+            format!("{}/{path}", self.root())
+        }
+    }
+    fn file_exists_batch(&self, paths: &[&str]) -> io::Result<BTreeMap<String, bool>> {
+        paths
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|p| Ok((p.into(), self.file_exists(p)?)))
+            .collect()
+    }
+    fn total_size(&self) -> Option<u64> {
+        None
+    }
+    fn prefetch_common_files(&mut self) {}
+    fn clear_caches(&mut self) {}
+}
+
+/// Read only selected metadata. Provider failures propagate as I/O errors.
+pub fn parse_access(access: &mut (impl FileAccess + ?Sized)) -> io::Result<Report> {
+    parse_access_with_options(access, ParserOptions::default())
+}
+pub fn parse_access_with_options(
+    access: &mut (impl FileAccess + ?Sized),
+    options: ParserOptions,
+) -> io::Result<Report> {
+    let names = access.list_files("")?;
+    let mut report = inspect(names, access.root().to_owned(), options, |name, limit| {
+        let mut bytes = Vec::new();
+        access
+            .open(name)?
+            .take(limit as u64)
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
+    })?;
+    if options.calculate_module_size
+        && report.summary["moduleType"]
+            .as_str()
+            .is_some_and(|k| k.starts_with("SCORM"))
+        && let Some(size) = access.total_size()
+    {
+        report.full["metadata"]["sizeOnDisk"] = j!(size);
+    }
+    Ok(report)
+}
+
+fn inspect(
+    names: Vec<String>,
+    base: String,
+    options: ParserOptions,
+    mut read: impl FnMut(&str, usize) -> io::Result<Vec<u8>>,
+) -> io::Result<Report> {
+    let mut files = Files::new();
+    let fail = || fatal(bad(), "");
+    for name in names {
+        if name.starts_with('/')
+            || name.contains('\\')
+            || name.split('/').any(|s| matches!(s, "" | "." | ".."))
+        {
+            continue;
+        }
+        let candidate = matches!(name.as_str(), "xAPI.js" | "sendStatement.js")
+            || name.rsplit_once('.').is_some_and(|(_, e)| {
+                matches!(
+                    e.to_ascii_lowercase().as_str(),
+                    "xml" | "crs" | "au" | "des" | "cst" | "ort" | "pre"
+                )
+            });
+        if candidate && (files.len() >= 32768 || files.insert(name, String::new()).is_some()) {
+            return Ok(fail());
+        }
+    }
+    let mut left = LIMIT;
+    let mut load = |path: &str| -> io::Result<Option<String>> {
+        let limit = if matches!(path, "imsmanifest.xml" | "cmi5.xml" | "tincan.xml") {
+            left.min(options.max_manifest_size.unwrap_or(left))
+        } else {
+            left
+        };
+        let bytes = read(path, limit + 1)?;
+        if bytes.len() > limit {
+            return Ok(None);
+        }
+        let Some(rest) = left.checked_sub(bytes.len()) else {
+            return Ok(None);
+        };
+        left = rest;
+        Ok(String::from_utf8(bytes)
+            .ok()
+            .map(|s| s.strip_prefix('\u{feff}').unwrap_or(&s).to_owned()))
     };
-    files.insert(
-        name.into(),
-        text.strip_prefix('\u{feff}').unwrap_or(&text).into(),
-    );
-    Ok(())
+    let mut selected = BTreeSet::new();
+    if files.contains_key("imsmanifest.xml") {
+        let Some(text) = load("imsmanifest.xml")? else {
+            return Ok(fail());
+        };
+        if files
+            .keys()
+            .any(|p| p != "imsmanifest.xml" && p.to_ascii_lowercase().ends_with(".xml"))
+        {
+            selected.extend(
+                scorm::external_paths(&text)
+                    .into_iter()
+                    .filter(|p| p != "imsmanifest.xml" && files.contains_key(p)),
+            );
+        }
+        files.insert("imsmanifest.xml".into(), text);
+    } else if files.contains_key("cmi5.xml") {
+        selected.insert("cmi5.xml".into());
+    } else if let Some(course) = aicc::detect(&files) {
+        let stem = course[..course.len() - 4].to_lowercase();
+        for path in files.keys() {
+            if let Some((base, ext)) = path.to_lowercase().rsplit_once('.')
+                && base == stem
+                && matches!(ext, "au" | "crs" | "des" | "cst" | "pre" | "ort")
+            {
+                selected.insert(path.clone());
+            }
+        }
+    } else if files.contains_key("tincan.xml") {
+        selected.insert("tincan.xml".into());
+    }
+    for path in selected {
+        let Some(text) = load(&path)? else {
+            return Ok(fail());
+        };
+        files.insert(path, text);
+    }
+    Ok(parse(&files, &base, options, true))
 }
 fn archive(r: impl Read + Seek) -> Parsed {
     let mut z = zip::ZipArchive::new(r).map_err(|_| bad())?;
@@ -56,17 +164,34 @@ fn archive(r: impl Read + Seek) -> Parsed {
         .filter(|p| names.all(|s| s.starts_with(p)))
         .unwrap_or_default();
     drop(names);
-    let mut f = Files::new();
-    let mut left = LIMIT;
+    let mut entries = BTreeMap::new();
+    let mut names = Vec::new();
     for i in 0..z.len() {
-        let path = z.by_index_raw(i).map_err(|_| bad())?.name().to_owned();
-        let name = path.strip_prefix(&prefix).unwrap_or(&path);
-        if include(name) {
-            let entry = z.by_index(i).map_err(|_| bad())?;
-            add(&mut f, name, entry, &mut left)?
+        let entry = z.by_index_raw(i).map_err(|_| bad())?;
+        if entry.is_dir() {
+            continue;
         }
+        let name = entry
+            .name()
+            .strip_prefix(&prefix)
+            .unwrap_or(entry.name())
+            .to_owned();
+        entries.insert(name.clone(), i);
+        names.push(name);
     }
-    Ok(parse(&f, prefix.trim_end_matches('/')))
+    inspect(
+        names,
+        prefix.trim_end_matches('/').into(),
+        ParserOptions::default(),
+        |name, limit| {
+            let mut bytes = Vec::new();
+            z.by_index(entries[name])?
+                .take(limit as u64)
+                .read_to_end(&mut bytes)?;
+            Ok(bytes)
+        },
+    )
+    .map_err(|_| bad())
 }
 /// Inspect an in-memory ZIP without extracting its contents.
 pub fn parse_zip(data: &[u8]) -> Report {
@@ -81,8 +206,7 @@ pub fn parse_path(path: impl AsRef<std::path::Path>) -> std::io::Result<Report> 
         return Ok(archive(fs::File::open(root)?).unwrap_or_else(|e| fatal(e, "")));
     }
     let mut dirs = vec![root.to_path_buf()];
-    let mut f = Files::new();
-    let mut left = LIMIT;
+    let mut paths = BTreeMap::new();
     while let Some(dir) = dirs.pop() {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -97,13 +221,21 @@ pub fn parse_path(path: impl AsRef<std::path::Path>) -> std::io::Result<Report> 
                 .unwrap()
                 .to_string_lossy()
                 .replace(std::path::MAIN_SEPARATOR, "/");
-            if ty.is_file()
-                && include(&name)
-                && let Err(e) = add(&mut f, &name, fs::File::open(p)?, &mut left)
-            {
-                return Ok(fatal(e, ""));
+            if ty.is_file() {
+                paths.insert(name, p);
             }
         }
     }
-    Ok(parse(&f, &root.to_string_lossy()))
+    inspect(
+        paths.keys().cloned().collect(),
+        root.to_string_lossy().into_owned(),
+        ParserOptions::default(),
+        |name, limit| {
+            let mut bytes = Vec::new();
+            fs::File::open(&paths[name])?
+                .take(limit as u64)
+                .read_to_end(&mut bytes)?;
+            Ok(bytes)
+        },
+    )
 }
