@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: elearnkit/elearning-parser-spec@95b67a78ee5baed218a00afacbc0ac3165858c53
+      - uses: elearnkit/elearning-parser-spec@18a0cb26541ab2b2a072f55dd43adff56cfa0acd
         with:
           implementation: 'Rust'
   interfaces:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: elearnkit/elearning-parser-spec
-          ref: 95b67a78ee5baed218a00afacbc0ac3165858c53
+          ref: 18a0cb26541ab2b2a072f55dd43adff56cfa0acd
           path: target/spec
           persist-credentials: false
       - run: |

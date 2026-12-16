@@ -145,3 +145,25 @@ fn manifest_identifier_is_exact_in_2004() {
     assert_eq!(result.summary["errors"], serde_json::json!([]));
     assert_eq!(result.full["validation"]["errors"], serde_json::json!([]));
 }
+
+#[test]
+fn non_utf8_xml_only_matters_when_consumed() {
+    let course = |manifest: &str| {
+        let mut writer = zip::ZipWriter::new(Cursor::new(vec![]));
+        for (path, bytes) in [
+            ("imsmanifest.xml", manifest.as_bytes()),
+            ("notes.xml", b"<notes>\xe9</notes>".as_slice()),
+        ] {
+            writer
+                .start_file(path, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        parse_zip(&writer.finish().unwrap().into_inner())
+    };
+    let result = course(MANIFEST);
+    assert_eq!(result.full["valid"], true);
+    assert_eq!(result.summary["title"], "Café");
+    let linked = MANIFEST.replace("</metadata>", "<location>notes.xml</location></metadata>");
+    assert_eq!(course(&linked).full["error"], "PARSE");
+}

@@ -67,7 +67,7 @@ No files are extracted or remote URLs fetched.
 
 Run `cargo test --locked` and `./scripts/check-parser-spec.sh ../elearning-parser-spec`
 after installing the specification's Python requirements. CI pins the
-[shared contract](https://github.com/elearnkit/elearning-parser-spec/tree/95b67a78ee5baed218a00afacbc0ac3165858c53).
+[shared contract](https://github.com/elearnkit/elearning-parser-spec/tree/18a0cb26541ab2b2a072f55dd43adff56cfa0acd).
 On Linux run `./scripts/test-interfaces.sh ../elearning-parser-spec` with a C compiler,
 the wasm32-unknown-unknown target, wasm-bindgen-cli 0.2.130, Node, Playwright 1.66.0 and Chromium.
 The test selects each ZIP offline and compares both responses against the native CLI.
