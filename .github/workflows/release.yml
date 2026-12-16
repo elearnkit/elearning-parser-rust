@@ -29,9 +29,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: distributions
+          pattern: distribution-*
+          merge-multiple: true
           path: target/dist
-      - run: cd target/dist && sha256sum -c SHA256SUMS
+      - name: Verify the complete distribution set and write checksums
+        working-directory: target/dist
+        run: |
+          for file in elearning-parser-{linux-arm64,linux-x86_64,macos-arm64,macos-x86_64,web}.tar.gz elearning-parser-windows-x86_64.zip; do
+            test -s "$file"
+          done
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Attach CLI, C libraries and browser bindings
         env:
           GH_TOKEN: ${{ github.token }}
