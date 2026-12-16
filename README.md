@@ -23,7 +23,8 @@ bytes, including decimal scale and nested validation. Re-encoding a JSON value m
 ## CLI
 
 Install with `cargo install elearning-parser --locked` or download the
-[Linux x86-64 archive](https://github.com/elearnkit/elearning-parser-rust/releases/latest).
+[native archive](https://github.com/elearnkit/elearning-parser-rust/releases/latest).
+Choose macOS arm64 for Apple Silicon, macOS x86_64 for Intel, Linux arm64 or x86_64 (glibc), or Windows x86_64 (MSVC). Verify the archive against `SHA256SUMS`.
 Run `elearning-parser course.zip` or `elearning-parser --summary ./course`.
 The CLI emits JSON and exits with status 1 for validation or parse failure.
 Filesystem and usage errors go to stderr. The batch adapter emits one response per valid request, including parse failures.
@@ -53,7 +54,7 @@ Pass true for the summary. Use a Web Worker for large packages.
 ## C and C++
 
 Include [elearning_parser.h](include/elearning_parser.h) and link with
-`-lelearning_parser`. The Linux archive contains both static and shared libraries.
+`-lelearning_parser`. Each native archive includes a header and static and shared libraries. Windows also includes the DLL import library.
 Call `elk_parse_zip(data, length, 4)` with readable bytes and release the returned
 UTF-8 JSON with `elk_free`. Protocol 3 requests a summary. Null indicates an ABI failure.
 See [the consumer](tests/consumer.c).
