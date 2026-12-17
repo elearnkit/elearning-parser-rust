@@ -7,6 +7,7 @@ fn render(data: &[u8], summary: bool) -> String {
         r.full_json()
     }
 }
+/// Parse ZIP bytes from JavaScript. Set summary to false for full JSON.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(js_name=parseZip)]
 pub fn parse_browser(data: &[u8], summary: bool) -> String {

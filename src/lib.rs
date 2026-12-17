@@ -1,5 +1,16 @@
 #![recursion_limit = "512"]
 //! Parse course packages without executing course content.
+//!
+//! Use [parse_zip] for ZIP bytes or [parse_package] for decoded metadata.
+//! Implement [FileAccess] for custom storage. Inspect [Report::failed] before
+//! consuming metadata, since validation findings alone do not imply failure.
+//!
+//! ```
+//! use elearning_parser::{Files, parse_package};
+//!
+//! let report = parse_package(&Files::new());
+//! assert!(report.failed()); // No manifest in the package.
+//! ```
 use serde_json::{Value as V, json as j};
 use std::collections::{BTreeMap, BTreeSet};
 mod activities;
@@ -23,16 +34,21 @@ pub type Files = BTreeMap<String, String>;
 /// Summary (protocol 3) and complete result (protocol 4).
 #[derive(Debug)]
 pub struct Report {
+    /// Compact metadata and diagnostic codes, or a failure.
     pub summary: V,
+    /// Complete metadata and validation result, or a fatal error.
     pub full: V,
 }
 impl Report {
+    /// Serialize the complete result using protocol 4 field order.
     pub fn full_json(&self) -> String {
         wire(&self.full)
     }
+    /// Serialize the compact result using protocol 3 field order.
     pub fn summary_json(&self) -> String {
         wire(&self.summary)
     }
+    /// Return true for fatal errors, independently of validation findings.
     pub fn failed(&self) -> bool {
         self.full.get("error").is_some()
     }
@@ -139,7 +155,9 @@ fn finish(s: V, mut fields: V, issues: Vec<V>) -> Report {
 /// Per-parse limits and storage metadata. The default preserves protocol 4.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ParserOptions {
+    /// Maximum manifest size in bytes. Omit to use the default limits.
     pub max_manifest_size: Option<usize>,
+    /// Request the total package size from storage when available.
     pub calculate_module_size: bool,
 }
 
@@ -162,6 +180,7 @@ pub fn detect_module_type(files: &Files) -> Option<&'static str> {
 pub fn parse_package(files: &Files) -> Report {
     parse_package_with_options(files, ParserOptions::default())
 }
+/// Parse decoded package files with explicit limits and size settings.
 pub fn parse_package_with_options(files: &Files, options: ParserOptions) -> Report {
     parse(files, "", options, true)
 }
