@@ -156,8 +156,9 @@ fn finish(s: V, mut fields: V, issues: Vec<V>) -> Report {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ParserOptions {
     /// Optional byte limit for SCORM, cmi5 and xAPI manifests. AICC files are exempt.
-    /// With `None`, decoded files have no manifest cap. Provider reads always
-    /// share a 16 MiB metadata budget across files.
+    /// With `None`, decoded files have no manifest cap. Built-in metadata reads via
+    /// [parse_access_with_options] share 16 MiB across files. Custom detectors
+    /// and parsers manage their own read limits.
     pub max_manifest_size: Option<usize>,
     /// For SCORM via [parse_access_with_options], request the provider's total
     /// byte count for `full.metadata.sizeOnDisk`. Decoded files ignore this flag.
