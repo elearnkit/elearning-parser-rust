@@ -7,7 +7,7 @@ use std::{
 };
 
 #[derive(Clone, Copy, Debug, Default)]
-/// Snapshot of cache hits, misses, entry count and stored bytes.
+/// Snapshot of cache hits, misses, entry count and cached file body bytes.
 pub struct CacheStatistics {
     /// Lookups served from the cache.
     pub hits: usize,
@@ -15,7 +15,7 @@ pub struct CacheStatistics {
     pub misses: usize,
     /// Number of entries currently retained.
     pub entries: usize,
-    /// Bytes currently charged against the cache limit.
+    /// Cached file body bytes. Keys, listings and existence checks are uncharged.
     pub bytes: usize,
 }
 
@@ -99,11 +99,11 @@ pub struct CachedFileAccess<'a> {
 }
 
 impl<'a> CachedFileAccess<'a> {
-    /// Wrap a provider with a 128-entry, 16 MiB cache.
+    /// Wrap a provider with up to 128 entries and 16 MiB of cached file bodies.
     pub fn new(source: &'a mut dyn FileAccess) -> Self {
         Self::with_limits(source, 128, 16 << 20)
     }
-    /// Wrap a provider with explicit entry and byte budgets.
+    /// Wrap a provider with an entry limit and a byte budget for file bodies only.
     pub fn with_limits(
         source: &'a mut dyn FileAccess,
         max_entries: usize,
@@ -120,7 +120,7 @@ impl<'a> CachedFileAccess<'a> {
             }),
         }
     }
-    /// Snapshot of cache hits, misses, entry count and stored bytes.
+    /// Snapshot of cache hits, misses, entry count and cached file body bytes.
     pub fn statistics(&self) -> CacheStatistics {
         self.cache.borrow().stats
     }

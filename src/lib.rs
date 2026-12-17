@@ -155,9 +155,12 @@ fn finish(s: V, mut fields: V, issues: Vec<V>) -> Report {
 /// Per-parse limits and storage metadata. The default preserves protocol 4.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ParserOptions {
-    /// Maximum manifest size in bytes. Omit to use the default limits.
+    /// Optional byte limit for SCORM, cmi5 and xAPI manifests. AICC files are exempt.
+    /// With `None`, decoded files have no manifest cap. Provider reads always
+    /// share a 16 MiB metadata budget across files.
     pub max_manifest_size: Option<usize>,
-    /// Request the total package size from storage when available.
+    /// For SCORM via [parse_access_with_options], request the provider's total
+    /// byte count for `full.metadata.sizeOnDisk`. Decoded files ignore this flag.
     pub calculate_module_size: bool,
 }
 
@@ -180,7 +183,7 @@ pub fn detect_module_type(files: &Files) -> Option<&'static str> {
 pub fn parse_package(files: &Files) -> Report {
     parse_package_with_options(files, ParserOptions::default())
 }
-/// Parse decoded package files with explicit limits and size settings.
+/// Parse decoded files with an optional manifest limit. Package size is unavailable.
 pub fn parse_package_with_options(files: &Files, options: ParserOptions) -> Report {
     parse(files, "", options, true)
 }
