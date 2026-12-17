@@ -4,13 +4,17 @@ pub(super) const LIMIT: usize = 16 * 1024 * 1024;
 
 /// A caller-owned package. All names use '/' and are relative to the package root.
 pub trait FileAccess {
+    /// Storage prefix used to resolve package-relative paths.
     fn root(&self) -> &str {
         ""
     }
     /// List files recursively. An empty directory selects the whole package.
     fn list_files(&self, directory: &str) -> io::Result<Vec<String>>;
+    /// Check whether a package-relative file exists.
     fn file_exists(&self, path: &str) -> io::Result<bool>;
+    /// Open a fresh reader at the start of a package file.
     fn open(&mut self, path: &str) -> io::Result<Box<dyn Read + '_>>;
+    /// Prefix a relative path with the root. A leading slash bypasses the root.
     fn full_path(&self, path: &str) -> String {
         if let Some(absolute) = path.strip_prefix('/') {
             return absolute.to_owned();
@@ -21,6 +25,7 @@ pub trait FileAccess {
             format!("{}/{path}", self.root())
         }
     }
+    /// Check each distinct path once and return results keyed by path.
     fn file_exists_batch(&self, paths: &[&str]) -> io::Result<BTreeMap<String, bool>> {
         paths
             .iter()
@@ -30,10 +35,13 @@ pub trait FileAccess {
             .map(|p| Ok((p.into(), self.file_exists(p)?)))
             .collect()
     }
+    /// Return the package size in bytes when available.
     fn total_size(&self) -> Option<u64> {
         None
     }
+    /// Ask the provider to preload commonly used metadata.
     fn prefetch_common_files(&mut self) {}
+    /// Drop cached data for this package.
     fn clear_caches(&mut self) {}
 }
 
@@ -41,6 +49,7 @@ pub trait FileAccess {
 pub fn parse_access(access: &mut (impl FileAccess + ?Sized)) -> io::Result<Report> {
     parse_access_with_options(access, ParserOptions::default())
 }
+/// Read a package from a provider with explicit parsing options.
 pub fn parse_access_with_options(
     access: &mut (impl FileAccess + ?Sized),
     options: ParserOptions,

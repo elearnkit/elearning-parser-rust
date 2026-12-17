@@ -11,13 +11,17 @@ type Detector = dyn Fn(&mut dyn FileAccess) -> io::Result<Option<String>> + Send
 type Parser = dyn Fn(&mut dyn FileAccess, ParserOptions) -> io::Result<String> + Send + Sync;
 
 #[derive(Clone)]
+/// Registration handle for one format detector.
 pub struct DetectorPlugin {
+    /// Display name of this detector.
     pub name: String,
+    /// Higher priorities run first. Ties preserve registration order.
     pub priority: i32,
     detect: Option<Arc<Detector>>,
     token: Arc<()>,
 }
 
+/// Format detectors and parsers scoped to one registry. Use Default for built-ins.
 pub struct ParserRegistry {
     plugins: Vec<DetectorPlugin>,
     parsers: BTreeMap<String, Option<Box<Parser>>>,
@@ -64,10 +68,12 @@ impl Default for ParserRegistry {
 }
 
 impl ParserRegistry {
+    /// List detectors in execution order, highest priority first.
     pub fn plugins(&self) -> &[DetectorPlugin] {
         &self.plugins
     }
 
+    /// Register a detector and return its handle for later removal.
     pub fn register_detector(
         &mut self,
         name: &str,
@@ -85,6 +91,7 @@ impl ParserRegistry {
         plugin
     }
 
+    /// Remove a detector by handle and report whether it was registered.
     pub fn unregister_detector(&mut self, plugin: &DetectorPlugin) -> bool {
         let Some(i) = self
             .plugins
@@ -97,6 +104,7 @@ impl ParserRegistry {
         true
     }
 
+    /// Set or replace the parser for a detected format.
     pub fn register_parser(
         &mut self,
         kind: &str,
@@ -108,6 +116,7 @@ impl ParserRegistry {
         self.parsers.insert(kind.into(), Some(Box::new(parser)));
     }
 
+    /// Remove the parser for a format and report whether it was registered.
     pub fn unregister_parser(&mut self, kind: &str) -> bool {
         self.parsers.remove(kind).is_some()
     }
@@ -125,6 +134,7 @@ impl ParserRegistry {
         Err(detection_error("No detector matched the package"))
     }
 
+    /// Return the first matching format or fail if no detector matches.
     pub fn detect(
         &self,
         access: &mut dyn FileAccess,
@@ -133,6 +143,7 @@ impl ParserRegistry {
         self.select(&mut Package::new(access), options)
     }
 
+    /// Detect the format and invoke its registered JSON parser.
     pub fn parse_json(
         &self,
         access: &mut dyn FileAccess,
