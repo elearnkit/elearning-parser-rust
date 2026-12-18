@@ -163,28 +163,25 @@ fn archive(r: impl Read + Seek) -> Parsed {
     if z.len() > 100000 {
         return Err(bad());
     }
-    let mut names = z.file_names().filter(|s| !s.ends_with('/'));
-    let prefix = names
-        .next()
-        .and_then(|s| s.split_once('/'))
-        .map(|x| x.0)
-        .filter(|s| !matches!(*s, "" | "." | ".."))
-        .map(|s| format!("{s}/"))
-        .filter(|p| names.all(|s| s.starts_with(p)))
-        .unwrap_or_default();
-    drop(names);
-    let mut entries = BTreeMap::new();
-    let mut names = Vec::new();
+    let mut files = Vec::new();
     for i in 0..z.len() {
         let entry = z.by_index_raw(i).map_err(|_| bad())?;
-        if entry.is_dir() {
-            continue;
+        if !entry.is_dir() {
+            files.push((entry.name().map_err(|_| bad())?.into_owned(), i));
         }
-        let name = entry
-            .name()
-            .strip_prefix(&prefix)
-            .unwrap_or(entry.name())
-            .to_owned();
+    }
+    let prefix = files
+        .first()
+        .and_then(|(name, _)| name.split_once('/'))
+        .map(|(root, _)| root)
+        .filter(|root| !matches!(*root, "" | "." | ".."))
+        .map(|root| format!("{root}/"))
+        .filter(|prefix| files.iter().all(|(name, _)| name.starts_with(prefix)))
+        .unwrap_or_default();
+    let mut entries = BTreeMap::new();
+    let mut names = Vec::new();
+    for (mut name, i) in files {
+        name.drain(..prefix.len());
         entries.insert(name.clone(), i);
         names.push(name);
     }

@@ -21,6 +21,21 @@ fn nested_zip() {
     assert_eq!(r.full["valid"], true)
 }
 #[test]
+fn unicode_package_folder_and_root_files() {
+    let nested = parse_zip(&zip(&[
+        ("課程/imsmanifest.xml", MANIFEST),
+        ("課程/xAPI.js", ""),
+    ]));
+    assert_eq!(nested.summary["title"], "Café");
+    assert_eq!(nested.full["metadata"]["xapiEnabled"], true);
+    let mixed = parse_zip(&zip(&[
+        ("assets/file.txt", ""),
+        ("imsmanifest.xml", MANIFEST),
+    ]));
+    assert_eq!(mixed.summary["title"], "Café");
+}
+
+#[test]
 fn malformed_and_unknown() {
     assert_eq!(parse_zip(b"bad").full["error"], "PARSE");
     assert_eq!(parse_package(&Files::new()).summary["error"], "DETECTION");

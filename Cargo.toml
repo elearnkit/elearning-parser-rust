@@ -15,7 +15,7 @@ crate-type = ["rlib","cdylib","staticlib"]
 [dependencies]
 serde_json = { version="1", features=["arbitrary_precision"] }
 roxmltree = "0.21"
-zip = { version="6", default-features=false, features=["deflate-flate2-zlib-rs"] }
+zip = { version="~9.7.3", default-features=false, features=["deflate-flate2-zlib-rs"] }
 regex = "1"
 csv = "1"
 percent-encoding = "2"
