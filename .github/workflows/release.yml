@@ -18,8 +18,48 @@ jobs:
       - run: cargo publish --locked
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-  release:
+      - name: Save the published crate for attestation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: published-crate
+          path: target/package/elearning-parser-*.crate
+          if-no-files-found: error
+  attest:
+    outputs:
+      manifest: ${{ steps.check.outputs.manifest }}
     needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: published-crate
+          path: crate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: distribution-*
+          merge-multiple: true
+          path: dist
+      - name: Check release inputs
+        id: check
+        run: |
+          test -s crate/elearning-parser-*.crate
+          cd dist
+          files=(elearning-parser-{linux-arm64,linux-x86_64,macos-arm64,macos-x86_64,web}.tar.gz elearning-parser-windows-x86_64.zip)
+          for file in "${files[@]}"; do test -s "$file"; done
+          test "$(find . -type f | wc -l)" -eq "${#files[@]}"
+          echo "manifest=$(sha256sum "${files[@]}" | base64 -w0)" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            crate/*.crate
+            dist/*.tar.gz
+            dist/*.zip
+  release:
+    needs: attest
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -32,14 +72,14 @@ jobs:
           pattern: distribution-*
           merge-multiple: true
           path: target/dist
-      - name: Verify the complete distribution set and write checksums
+      - name: Verify archives against the attested inputs
         working-directory: target/dist
+        env:
+          MANIFEST: ${{ needs.attest.outputs.manifest }}
         run: |
-          for file in elearning-parser-{linux-arm64,linux-x86_64,macos-arm64,macos-x86_64,web}.tar.gz elearning-parser-windows-x86_64.zip; do
-            test -s "$file"
-          done
-          sha256sum *.tar.gz *.zip > SHA256SUMS
-          sha256sum -c SHA256SUMS
+          printf '%s' "$MANIFEST" | base64 --decode > SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          test "$(find . -type f | wc -l)" -eq 7
       - name: Attach CLI, C libraries and browser bindings
         env:
           GH_TOKEN: ${{ github.token }}

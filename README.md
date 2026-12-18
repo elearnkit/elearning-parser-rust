@@ -116,3 +116,13 @@ Here `provider` implements `FileAccess` and `parse_vendor_json(files, options)`
 returns `io::Result<String>`. The cache holds up to 128 entries and 16 MiB
 of body data by default. Inspect `cached.statistics()` and call
 `cached.clear_caches()` when the package changes.
+
+## Release provenance
+
+For releases built with the attestation workflow, verify a downloaded CLI,
+C library or WebAssembly archive with GitHub CLI before unpacking it.
+The same command accepts the published `.crate` file from crates.io.
+
+```sh
+gh attestation verify elearning-parser-linux-x86_64.tar.gz --repo elearnkit/elearning-parser-rust
+```
