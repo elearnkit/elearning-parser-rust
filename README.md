@@ -16,8 +16,10 @@ println!("{}", report.full_json());
 ```
 
 Use `parse_zip(&bytes)` for an in-memory ZIP, or `parse_package(&files)` for a map of
-package-relative paths to UTF-8 metadata. Use `full_json()` for Java-compatible wire
-bytes, including decimal scale and nested validation. Re-encoding a JSON value may change them.
+package-relative paths to UTF-8 metadata. Use `full_json()` for the complete JSON record
+defined by the [shared specification](https://github.com/elearnkit/elearning-parser-spec),
+including nested metadata and validation results. Keep the returned string for exact
+comparisons because re-encoding can change decimal scale or key order.
 `summary_json()` returns the smaller protocol 3 response.
 
 ## CLI
@@ -96,7 +98,7 @@ Use `max_manifest_size` for an XML manifest byte limit. For SCORM,
 ## Custom detectors, parsers and caching
 
 Create a `ParserRegistry` per application configuration. Higher priorities run
-first. Java's default SCORM detector has priority 100. Return `Ok(None)` to decline.
+first. The default SCORM detector has priority 100. Return `Ok(None)` to decline.
 
 ```rust,ignore
 use elearning_parser::{CachedFileAccess, FileAccess, ParserRegistry};
