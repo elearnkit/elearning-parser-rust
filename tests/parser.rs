@@ -443,3 +443,105 @@ fn exact_external_location_in_root_and_component_metadata() {
         }
     }
 }
+
+#[test]
+fn fourth_edition_preserves_authored_attributes() {
+    let source = r#"<manifest identifier="m" xmlns:imsss="http://www.imsglobal.org/xsd/imsss"
+    xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_v1p3">
+  <metadata><schemaversion>2004 4th Edition</schemaversion></metadata>
+  <organizations default="o"><organization identifier="o"><title>Demo</title>
+    <item identifier="a" identifierref="r">
+      <adlcp:data><adlcp:map targetID="notes" readSharedData="0"/></adlcp:data>
+      <imsss:sequencing>
+        <imsss:sequencingRules><imsss:preConditionRule>
+          <imsss:ruleConditions><imsss:ruleCondition condition="always"/></imsss:ruleConditions>
+          <imsss:ruleAction action="skip"/>
+        </imsss:preConditionRule></imsss:sequencingRules>
+        <imsss:limitConditions attemptAbsoluteDurationLimit="P1M"/>
+      </imsss:sequencing>
+    </item>
+  </organization></organizations>
+  <resources><resource identifier="r" href="start.html" adlcp:scormType="sco"/></resources>
+</manifest>"#;
+    let report = parse_package(&Files::from([("imsmanifest.xml".into(), source.into())]));
+    let metadata = &report.full["metadata"];
+    let item = &metadata["manifest"]["organizations"]["organizationList"][0]["items"][0];
+    let map = &item["data"]["mapList"][0];
+    assert_eq!(
+        map.get("authoredWriteSharedData"),
+        Some(&serde_json::Value::Null)
+    );
+    assert_eq!(map["effectiveWriteSharedData"], true);
+    assert_eq!(map["authoredReadSharedData"], false);
+    let seq = &item["sequencing"];
+    let group = &seq["sequencingRules"]["preConditionRules"][0]["ruleConditions"];
+    assert_eq!(
+        group.get("authoredConditionCombination"),
+        Some(&serde_json::Value::Null)
+    );
+    assert_eq!(group["effectiveConditionCombination"], "all");
+    let limits = &seq["limitConditions"];
+    assert_eq!(limits["authoredAttemptAbsoluteDurationLimit"], "P1M");
+    assert_eq!(limits["attemptAbsoluteDurationLimit"], 0.0);
+    assert!(!report.full_json().contains("SEQUENCING_LIMIT_CONDITIONS"));
+}
+
+#[test]
+fn threshold_provenance_and_objective_families() {
+    let source = r#"<manifest identifier="m" xmlns="http://www.imsglobal.org/xsd/imscp_v1p1"
+    xmlns:imsss="http://www.imsglobal.org/xsd/imsss"
+    xmlns:adlseq="http://www.adlnet.org/xsd/adlseq_v1p3"
+    xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_v1p3">
+  <metadata><schemaversion>2004 4th Edition</schemaversion></metadata>
+  <organizations default="o"><organization identifier="o"><title>Demo</title>
+    <item identifier="a" identifierref="r">
+      <adlcp:completionThreshold completedByMeasure="0" minProgressMeasure="0.50001"
+          progressWeight="0.5000">0.9</adlcp:completionThreshold>
+      <imsss:sequencing IDRef="s">
+        <imsss:sequencingRules/>
+        <imsss:objectives><imsss:primaryObjective objectiveID="p">
+          <imsss:minNormalizedMeasure>-0.50000000000000001</imsss:minNormalizedMeasure>
+          <imsss:mapInfo targetObjectiveID="urn:a%20b" readSatisfiedStatus="0"/>
+        </imsss:primaryObjective></imsss:objectives>
+        <adlseq:objectives><adlseq:objective objectiveID="p">
+          <adlseq:mapInfo targetObjectiveID="urn:a%09b" writeRawScore="1"/>
+        </adlseq:objective></adlseq:objectives>
+      </imsss:sequencing>
+    </item>
+  </organization></organizations>
+  <resources><resource identifier="r" type="webcontent" href="start.html" adlcp:scormType="sco"/></resources>
+  <imsss:sequencingCollection><imsss:sequencing ID="s">
+    <imsss:rollupRules objectiveMeasureWeight="0.50000000000000001"/>
+  </imsss:sequencing></imsss:sequencingCollection>
+</manifest>"#;
+    let report = parse_package(&Files::from([("imsmanifest.xml".into(), source.into())]));
+    let manifest = &report.full["metadata"]["manifest"];
+    let item = &manifest["organizations"]["organizationList"][0]["items"][0];
+    let threshold = &item["completionThreshold"];
+    assert_eq!(threshold["authoredCompletedByMeasure"], false);
+    assert_eq!(threshold["completedByMeasure"], false);
+    assert_eq!(threshold["authoredMinProgressMeasure"], "0.50001");
+    assert_eq!(threshold["authoredProgressWeight"], "0.5000");
+    assert_eq!(threshold["authoredText"], "0.9");
+    let seq = &item["sequencing"];
+    assert!(seq["sequencingRules"].is_object());
+    assert!(seq["rollupRules"].is_null());
+    let definition = &manifest["sequencingCollection"]["sequencingList"][0];
+    assert_eq!(
+        definition["rollupRules"]["authoredObjectiveMeasureWeight"],
+        "0.50000000000000001"
+    );
+    let primary = &seq["objectives"]["primaryObjective"];
+    assert_eq!(
+        primary["authoredMinNormalizedMeasure"],
+        "-0.50000000000000001"
+    );
+    let base = &primary["mapInfo"][0];
+    let adl = &seq["adlObjectives"]["objectiveList"][0]["mapInfoList"][0];
+    assert_eq!(base["readSatisfiedStatus"], false);
+    assert_eq!(adl["writeRawScore"], true);
+    assert_ne!(
+        base["authoredTargetObjectiveID"],
+        adl["authoredTargetObjectiveID"]
+    );
+}

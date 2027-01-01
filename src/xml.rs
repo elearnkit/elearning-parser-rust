@@ -265,15 +265,19 @@ fn measure(raw: &str) -> Result<String, Failure> {
         n % 10000
     ))
 }
-pub fn threshold(n: &Node) -> Result<V, Failure> {
+fn threshold(n: &Node, fourth: bool) -> Result<V, Failure> {
     let simple = !n.text.trim().is_empty()
         && !["minProgressMeasure", "progressWeight", "completedByMeasure"]
             .iter()
             .any(|k| n.attrs.contains_key(*k));
-    let min = n
-        .attrs
-        .get("minProgressMeasure")
-        .map_or(n.text.trim(), String::as_str);
+    let min = n.attrs.get("minProgressMeasure").map_or(
+        if simple || !fourth {
+            n.text.trim()
+        } else {
+            "1"
+        },
+        String::as_str,
+    );
     let weight = decimal(
         n.attrs.get("progressWeight").map_or("1", String::as_str),
         true,
@@ -322,19 +326,33 @@ static MODELS: LazyLock<V> =
 pub struct Reader<'a> {
     pub files: &'a Files,
     pub locations: Option<&'a mut BTreeSet<String>>,
+    pub fourth: bool,
     pub budget: usize,
 }
 impl<'a> Reader<'a> {
     pub fn new(files: &'a Files) -> Self {
         Self {
             files,
+            fourth: false,
             budget: 1_000_000,
             locations: None,
         }
     }
     pub fn read(&mut self, n: &Node, kind: &str) -> Result<V, Failure> {
         match kind {
-            "threshold" => return threshold(n),
+            "threshold" => {
+                let mut value = threshold(n, self.fourth)?;
+                if self.fourth {
+                    value["authoredText"] = j!((!n.text.trim().is_empty()).then_some(&n.text));
+                    value["authoredCompletedByMeasure"] = j!(n
+                        .attrs
+                        .get("completedByMeasure")
+                        .map(|s| matches!(s.trim(), "true" | "1")));
+                    value["authoredMinProgressMeasure"] = j!(n.attrs.get("minProgressMeasure"));
+                    value["authoredProgressWeight"] = j!(n.attrs.get("progressWeight"));
+                }
+                return Ok(value);
+            }
             "context" => return Ok(context(n, false)),
             "text" => return Ok(j!(n.text)),
             "single" | "langStrings" | "descriptions" => {
@@ -376,6 +394,11 @@ impl<'a> Reader<'a> {
                 "descriptions"
             } else {
                 strv(&binding[1])
+            };
+            let field = match field.strip_prefix("fourth:") {
+                Some(_) if !self.fourth => continue,
+                Some(inner) => inner,
+                None => field,
             };
             let name = match name.to_lowercase().as_str() {
                 "metadataschema" if n.child("metadatascheme").is_some() => "metadatascheme",
@@ -471,6 +494,16 @@ impl<'a> Reader<'a> {
             if let Some(s) = v.as_str() {
                 v = match key.as_str() {
                     "measureThreshold" => j!(measure(s).ok()),
+                    "minimumPercent" if self.fourth => j!(decimal(s, false).ok()),
+                    "targetObjectiveID" if self.fourth => {
+                        static SPACE: LazyLock<Regex> =
+                            LazyLock::new(|| Regex::new("(?i)%(20|09|0a|0d)").unwrap());
+                        j!(SPACE
+                            .replace_all(s, " ")
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" "))
+                    }
                     "minimumPercent" => j!(number(s).map(|n| n.to_string())),
                     "targetObjectiveID" => j!(percent_encoding::percent_decode_str(s)
                         .decode_utf8_lossy()
