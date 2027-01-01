@@ -265,15 +265,19 @@ fn measure(raw: &str) -> Result<String, Failure> {
         n % 10000
     ))
 }
-pub fn threshold(n: &Node) -> Result<V, Failure> {
+fn threshold(n: &Node, fourth: bool) -> Result<V, Failure> {
     let simple = !n.text.trim().is_empty()
         && !["minProgressMeasure", "progressWeight", "completedByMeasure"]
             .iter()
             .any(|k| n.attrs.contains_key(*k));
-    let min = n
-        .attrs
-        .get("minProgressMeasure")
-        .map_or(n.text.trim(), String::as_str);
+    let min = n.attrs.get("minProgressMeasure").map_or(
+        if simple || !fourth {
+            n.text.trim()
+        } else {
+            "1"
+        },
+        String::as_str,
+    );
     let weight = decimal(
         n.attrs.get("progressWeight").map_or("1", String::as_str),
         true,
@@ -322,19 +326,33 @@ static MODELS: LazyLock<V> =
 pub struct Reader<'a> {
     pub files: &'a Files,
     pub locations: Option<&'a mut BTreeSet<String>>,
+    pub fourth: bool,
     pub budget: usize,
 }
 impl<'a> Reader<'a> {
     pub fn new(files: &'a Files) -> Self {
         Self {
             files,
+            fourth: false,
             budget: 1_000_000,
             locations: None,
         }
     }
     pub fn read(&mut self, n: &Node, kind: &str) -> Result<V, Failure> {
         match kind {
-            "threshold" => return threshold(n),
+            "threshold" => {
+                let mut value = threshold(n, self.fourth)?;
+                if self.fourth {
+                    value["authoredText"] = j!((!n.text.trim().is_empty()).then_some(&n.text));
+                    value["authoredCompletedByMeasure"] = j!(n
+                        .attrs
+                        .get("completedByMeasure")
+                        .map(|s| matches!(s.trim(), "true" | "1")));
+                    value["authoredMinProgressMeasure"] = j!(n.attrs.get("minProgressMeasure"));
+                    value["authoredProgressWeight"] = j!(n.attrs.get("progressWeight"));
+                }
+                return Ok(value);
+            }
             "context" => return Ok(context(n, false)),
             "text" => return Ok(j!(n.text)),
             "single" | "langStrings" | "descriptions" => {
@@ -368,7 +386,6 @@ impl<'a> Reader<'a> {
             _ => (),
         }
         let model = MODELS[kind].as_object().ok_or_else(bad)?;
-        self.budget = self.budget.checked_sub(model.len()).ok_or_else(bad)?;
         let mut out = obj();
         for (key, binding) in model {
             let name = strv(&binding[0]);
@@ -377,6 +394,12 @@ impl<'a> Reader<'a> {
             } else {
                 strv(&binding[1])
             };
+            let field = match field.strip_prefix("fourth:") {
+                Some(_) if !self.fourth => continue,
+                Some(inner) => inner,
+                None => field,
+            };
+            self.budget = self.budget.checked_sub(1).ok_or_else(bad)?;
             let name = match name.to_lowercase().as_str() {
                 "metadataschema" if n.child("metadatascheme").is_some() => "metadatascheme",
                 "duration" if kind == "time" && n.child("datetime").is_some() => "datetime",
@@ -471,7 +494,16 @@ impl<'a> Reader<'a> {
             if let Some(s) = v.as_str() {
                 v = match key.as_str() {
                     "measureThreshold" => j!(measure(s).ok()),
-                    "minimumPercent" => j!(number(s).map(|n| n.to_string())),
+                    "minimumPercent" => j!(decimal(s, false).ok()),
+                    "targetObjectiveID" if self.fourth => {
+                        static SPACE: LazyLock<Regex> =
+                            LazyLock::new(|| Regex::new("(?i)%(20|09|0a|0d)").unwrap());
+                        j!(SPACE
+                            .replace_all(s, " ")
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" "))
+                    }
                     "targetObjectiveID" => j!(percent_encoding::percent_decode_str(s)
                         .decode_utf8_lossy()
                         .split_whitespace()
@@ -520,4 +552,23 @@ pub fn walk<'a>(v: &'a V, key: &str) -> Vec<&'a V> {
         out.extend(walk(&c[key], key))
     }
     out
+}
+
+#[test]
+fn rollup_budget_counts_only_enabled_bindings() {
+    let files = Files::new();
+    let node = xml("<rollupRule/>").unwrap();
+    let mut reader = Reader::new(&files);
+    reader.budget = 5;
+    assert!(reader.read(&node, "rollup").is_ok());
+    assert_eq!(reader.budget, 0);
+}
+
+#[test]
+fn rollup_preserves_percent_scale_without_authored_fields() {
+    let files = Files::new();
+    let node = xml(r#"<rollupRule minimumPercent="-0.000"/>"#).unwrap();
+    let rule = Reader::new(&files).read(&node, "rollup").unwrap();
+    assert_eq!(rule["minimumPercent"], "0.000");
+    assert!(rule.get("authoredMinimumPercent").is_none());
 }

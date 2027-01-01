@@ -22,6 +22,23 @@ including nested metadata and validation results. Keep the returned string for e
 comparisons because re-encoding can change decimal scale or key order.
 `summary_json()` returns the smaller protocol 3 response.
 
+For SCORM 2004 fourth edition, the full manifest adds nullable authored
+attributes and effective values. Use `effectiveWriteSharedData` on each map,
+`effectiveConditionCombination` on each condition group and
+`authoredAttemptAbsoluteDurationLimit` on limit conditions. A null authored
+value means omission. Missing keys indicate unavailable evidence. The original
+fields retain legacy defaults and numeric seconds. Strict draft 8 consumers
+can use the parser specification's `runner/draft8.py` filter.
+
+Draft 10 adds nullable authored strings for the original threshold text,
+decimal controls and objective map targets. The nullable boolean
+`authoredCompletedByMeasure` distinguishes false from omission. Use
+`authoredTargetObjectiveID` for exact identity. Only IMS maps supply
+satisfaction and normalized measure. Only ADL maps supply completion, progress
+and score fields. Keep local and referenced groups separate, including empty
+objects. See the parser specification's `specification/contract.md` for the
+field map and `runner/draft9.py` for the previous wire shape.
+
 ## CLI
 
 Install with `cargo install elearning-parser --locked` or download the
@@ -72,7 +89,7 @@ No files are extracted or remote URLs fetched.
 
 Run `cargo test --locked` and `./scripts/check-parser-spec.sh ../elearning-parser-spec`
 after installing the specification's Python requirements. CI pins the
-[shared contract](https://github.com/elearnkit/elearning-parser-spec/tree/18a0cb26541ab2b2a072f55dd43adff56cfa0acd).
+[shared contract](https://github.com/elearnkit/elearning-parser-spec/tree/ae75010a365763229aa5057aa0e670d1ee75cb2a).
 On Linux run `./scripts/test-interfaces.sh ../elearning-parser-spec` with a C compiler,
 the wasm32-unknown-unknown target, wasm-bindgen-cli 0.2.130, Node, Playwright 1.66.0 and Chromium.
 The test selects each ZIP offline and compares both responses against the native CLI.

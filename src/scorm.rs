@@ -1,12 +1,18 @@
 use super::*;
 const FILE: &str = "imsmanifest.xml";
+
+fn is_fourth(legacy: bool, version: &str) -> bool {
+    !legacy && !version.starts_with("1.2") && version.contains("4th")
+}
+
 /// Collect only paths consulted by the actual edition-specific bindings.
 /// An empty source lets the reader visit metadata without loading its LOM.
 pub(super) fn external_paths(text: &str) -> BTreeSet<String> {
     let mut locations = BTreeSet::new();
-    if let Ok((root, legacy, _)) = header(text) {
+    if let Ok((root, legacy, version)) = header(text) {
         let empty = Files::new();
         let mut reader = Reader::new(&empty);
+        reader.fourth = is_fourth(legacy, &version);
         reader.locations = Some(&mut locations);
         // The normal parse reports binding failures, including partial manifests.
         let _ = manifest(&mut reader, &root, legacy);
@@ -65,7 +71,7 @@ fn manifest(reader: &mut Reader, root: &Node, legacy: bool) -> Result<V, Failure
             && present(&sub["organizations"]["organizationList"])
             && present(&sub["resources"])
         {
-            sequencing(&mut sub, &[], "NONE");
+            sequencing(&mut sub, &[], "NONE", reader.fourth);
         }
         subs.push(sub)
     }
@@ -130,7 +136,7 @@ fn level(root: &Node, count: usize) -> &'static str {
         "NONE"
     }
 }
-fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
+fn sequencing(m: &mut V, items: &[&V], level: &str, fourth: bool) -> V {
     let mut flags = BTreeSet::<String>::new();
     let mut ids = vec![];
     let mut seen = BTreeSet::new();
@@ -241,7 +247,7 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
             continue;
         }
         if present(t) {
-            let mut v = t.clone();
+            let mut v = j!({"completedByMeasure": t["completedByMeasure"]});
             for key in ["minProgressMeasure", "progressWeight"] {
                 v[key] = num(strv(&t[key]))
             }
@@ -262,7 +268,7 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
         if present(&seq["controlMode"]) {
             f["controlModes"][k] = seq["controlMode"].clone()
         }
-        let d = seq
+        let declared = seq
             .get("deliveryControls")
             .filter(|x| present(x))
             .or_else(|| {
@@ -270,10 +276,10 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
                     .get(strv(&seq["idRef"]))
                     .map(|x| &x["deliveryControls"])
                     .filter(|x| present(x))
-            })
-            .unwrap_or(&defaults);
+            });
+        let d = declared.unwrap_or(&defaults);
         f["activityDeliveryControls"][k] = d.clone();
-        if d != &defaults {
+        if d != &defaults || fourth && declared.is_some() {
             f["deliveryControlOverrides"]
                 .as_array_mut()
                 .unwrap()
@@ -308,10 +314,10 @@ fn sequencing(m: &mut V, items: &[&V], level: &str) -> V {
             ("limitConditions", "LIMIT_CONDITIONS"),
             ("randomizationControls", "RANDOMIZATION"),
         ] {
-            if seq[key]
-                .as_object()
-                .is_some_and(|o| o.values().any(|v| present(v) && v != "never"))
-            {
+            if seq[key].as_object().is_some_and(|o| {
+                o.iter()
+                    .any(|(k, v)| !k.starts_with("authored") && present(v) && v != "never")
+            }) {
                 flags.insert(format!("SEQUENCING_{suffix}"));
             }
         }
@@ -429,7 +435,10 @@ pub fn parse(files: &Files, text: &str, validate: bool) -> Parsed {
         return Err(bad());
     }
     validate_scores(&root)?;
-    let mut m = manifest(&mut Reader::new(files), &root, legacy)?;
+    let mut reader = Reader::new(files);
+    let fourth = is_fourth(legacy, &version);
+    reader.fourth = fourth;
+    let mut m = manifest(&mut reader, &root, legacy)?;
     if !legacy {
         for child in &mut root.kids {
             normalize(child);
@@ -514,7 +523,7 @@ pub fn parse(files: &Files, text: &str, validate: bool) -> Parsed {
         }
         f
     } else {
-        sequencing(&mut m, &items, lvl)
+        sequencing(&mut m, &items, lvl, fourth)
     };
     let mut details = if legacy {
         j!({"masteryScores":{},"prerequisites":{}})
@@ -602,7 +611,7 @@ pub fn parse(files: &Files, text: &str, validate: bool) -> Parsed {
     if !legacy && version.starts_with("1.2") {
         s["edition"] = j!("SCORM_2004");
     } else if !legacy {
-        let ed = if version.contains("4th") {
+        let ed = if fourth {
             "4TH"
         } else if version.contains("3rd") {
             "3RD"
