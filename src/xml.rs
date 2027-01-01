@@ -386,7 +386,6 @@ impl<'a> Reader<'a> {
             _ => (),
         }
         let model = MODELS[kind].as_object().ok_or_else(bad)?;
-        self.budget = self.budget.checked_sub(model.len()).ok_or_else(bad)?;
         let mut out = obj();
         for (key, binding) in model {
             let name = strv(&binding[0]);
@@ -400,6 +399,7 @@ impl<'a> Reader<'a> {
                 Some(inner) => inner,
                 None => field,
             };
+            self.budget = self.budget.checked_sub(1).ok_or_else(bad)?;
             let name = match name.to_lowercase().as_str() {
                 "metadataschema" if n.child("metadatascheme").is_some() => "metadatascheme",
                 "duration" if kind == "time" && n.child("datetime").is_some() => "datetime",
@@ -494,7 +494,7 @@ impl<'a> Reader<'a> {
             if let Some(s) = v.as_str() {
                 v = match key.as_str() {
                     "measureThreshold" => j!(measure(s).ok()),
-                    "minimumPercent" if self.fourth => j!(decimal(s, false).ok()),
+                    "minimumPercent" => j!(decimal(s, false).ok()),
                     "targetObjectiveID" if self.fourth => {
                         static SPACE: LazyLock<Regex> =
                             LazyLock::new(|| Regex::new("(?i)%(20|09|0a|0d)").unwrap());
@@ -504,7 +504,6 @@ impl<'a> Reader<'a> {
                             .collect::<Vec<_>>()
                             .join(" "))
                     }
-                    "minimumPercent" => j!(number(s).map(|n| n.to_string())),
                     "targetObjectiveID" => j!(percent_encoding::percent_decode_str(s)
                         .decode_utf8_lossy()
                         .split_whitespace()
@@ -553,4 +552,23 @@ pub fn walk<'a>(v: &'a V, key: &str) -> Vec<&'a V> {
         out.extend(walk(&c[key], key))
     }
     out
+}
+
+#[test]
+fn rollup_budget_counts_only_enabled_bindings() {
+    let files = Files::new();
+    let node = xml("<rollupRule/>").unwrap();
+    let mut reader = Reader::new(&files);
+    reader.budget = 5;
+    assert!(reader.read(&node, "rollup").is_ok());
+    assert_eq!(reader.budget, 0);
+}
+
+#[test]
+fn rollup_preserves_percent_scale_without_authored_fields() {
+    let files = Files::new();
+    let node = xml(r#"<rollupRule minimumPercent="-0.000"/>"#).unwrap();
+    let rule = Reader::new(&files).read(&node, "rollup").unwrap();
+    assert_eq!(rule["minimumPercent"], "0.000");
+    assert!(rule.get("authoredMinimumPercent").is_none());
 }

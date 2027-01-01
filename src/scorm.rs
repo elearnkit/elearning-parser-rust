@@ -1,12 +1,18 @@
 use super::*;
 const FILE: &str = "imsmanifest.xml";
+
+fn is_fourth(legacy: bool, version: &str) -> bool {
+    !legacy && !version.starts_with("1.2") && version.contains("4th")
+}
+
 /// Collect only paths consulted by the actual edition-specific bindings.
 /// An empty source lets the reader visit metadata without loading its LOM.
 pub(super) fn external_paths(text: &str) -> BTreeSet<String> {
     let mut locations = BTreeSet::new();
-    if let Ok((root, legacy, _)) = header(text) {
+    if let Ok((root, legacy, version)) = header(text) {
         let empty = Files::new();
         let mut reader = Reader::new(&empty);
+        reader.fourth = is_fourth(legacy, &version);
         reader.locations = Some(&mut locations);
         // The normal parse reports binding failures, including partial manifests.
         let _ = manifest(&mut reader, &root, legacy);
@@ -430,7 +436,7 @@ pub fn parse(files: &Files, text: &str, validate: bool) -> Parsed {
     }
     validate_scores(&root)?;
     let mut reader = Reader::new(files);
-    let fourth = !legacy && !version.starts_with("1.2") && version.contains("4th");
+    let fourth = is_fourth(legacy, &version);
     reader.fourth = fourth;
     let mut m = manifest(&mut reader, &root, legacy)?;
     if !legacy {

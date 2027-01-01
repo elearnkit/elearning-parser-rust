@@ -545,3 +545,23 @@ fn threshold_provenance_and_objective_families() {
         adl["authoredTargetObjectiveID"]
     );
 }
+
+#[test]
+fn fourth_edition_external_metadata_after_mixed_threshold() {
+    let manifest = MANIFEST
+        .replace("1.2", "2004 4th Edition")
+        .replace("</metadata>", "<location>lom.xml</location></metadata>")
+        .replace(
+            r#"identifierref="r"/>"#,
+            r#"identifierref="r"><completionThreshold completedByMeasure="false">ignored</completionThreshold></item>"#,
+        );
+    let lom = "<lom><general><title><string>External title</string></title></general></lom>";
+    let expected = parse_package(&Files::from([
+        ("imsmanifest.xml".into(), manifest.clone()),
+        ("lom.xml".into(), lom.into()),
+    ]))
+    .full_json();
+    assert!(expected.contains("External title"), "{expected}");
+    let data = zip(&[("imsmanifest.xml", &manifest), ("lom.xml", lom)]);
+    assert_eq!(parse_zip(&data).full_json(), expected);
+}
